@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => stableRouter }));
 
 const server = setupServer();
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 beforeEach(() => window.history.pushState({}, '', '/tasks?view=open'));
 afterEach(() => {
   server.resetHandlers();

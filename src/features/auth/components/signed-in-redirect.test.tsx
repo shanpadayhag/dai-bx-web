@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => stableRouter }));
 
 const server = setupServer();
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {
   server.resetHandlers();
   routerReplace.mockReset();
