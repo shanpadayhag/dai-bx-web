@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll } from 'vitest';
 
 const startBackendServer = () => {
   const backendServer = setupServer();
-  beforeAll(() => backendServer.listen({ onUnhandledRequest: 'error' }));
+  beforeAll(() => backendServer.listen({ onUnhandledFrame: 'error' }));
   afterEach(() => backendServer.resetHandlers());
   afterAll(() => backendServer.close());
   return backendServer;
