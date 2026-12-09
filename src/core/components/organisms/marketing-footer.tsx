@@ -24,7 +24,7 @@ const footerColumns = [
     title: 'Account',
     links: [
       { label: 'Sign in', href: '/sign-in' },
-      { label: 'Create an account', href: '/sign-up' },
+      { label: 'Create an account', href: '/sign-in' },
     ],
   },
 ] as const;

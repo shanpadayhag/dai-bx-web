@@ -42,7 +42,7 @@ const MarketingNav = () => (
         <Button href="/sign-in" variant="ghost" className="hidden sm:inline-flex">
           Sign in
         </Button>
-        <Button href="/sign-up">Get started</Button>
+        <Button href="/sign-in">Get started</Button>
         <button
           type="button"
           popoverTarget="marketing-menu"

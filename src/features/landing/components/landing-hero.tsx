@@ -40,7 +40,7 @@ const LandingHero = () => (
           check-in catches it.
         </p>
         <div className="flex animate-rise-in flex-wrap justify-center gap-3 [animation-delay:240ms]">
-          <Button href="/sign-up" size="lg">
+          <Button href="/sign-in" size="lg">
             Get started
             <ArrowRight />
           </Button>

@@ -22,7 +22,7 @@ const ClosingCallToAction = () => (
         <p className="max-w-[46ch] text-[17px] text-ink-muted">
           Start one task today. By Friday your calendar shows where the hours went.
         </p>
-        <Button href="/sign-up" variant="inverse" size="lg">
+        <Button href="/sign-in" variant="inverse" size="lg">
           Create your workspace
           <ArrowRight />
         </Button>

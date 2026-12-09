@@ -147,17 +147,17 @@ test('a request that renews or reports gives back the 401 instead of signing out
 test('posts JSON to the same-origin backend path with the cookies', async () => {
   let receivedRequest: Request | undefined;
   server.use(
-    http.post('/backend/auth/verify-email', ({ request }) => {
+    http.post('/backend/categories', ({ request }) => {
       receivedRequest = request;
-      return HttpResponse.json({ next: 'set_up_authenticator' });
+      return HttpResponse.json({ id: 'category-1' });
     }),
   );
 
-  const verifyResponse = await createApiClient().post<{ next: string }>('/auth/verify-email', {
+  const createdResponse = await createApiClient().post<{ id: string }>('/categories', {
     token: 'abc',
   });
 
-  expect(verifyResponse).toEqual({ next: 'set_up_authenticator' });
+  expect(createdResponse).toEqual({ id: 'category-1' });
   expect(receivedRequest?.headers.get('content-type')).toBe('application/json');
   expect(receivedRequest?.credentials).toBe('same-origin');
   expect(await receivedRequest?.json()).toEqual({ token: 'abc' });

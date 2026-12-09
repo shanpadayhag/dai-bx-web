@@ -1,9 +1,13 @@
 import { useState } from 'react';
+import { APP_HOME_PATH, buildAccountsSignInPath } from '@/features/auth/entities/return-path';
 
 const useSignInStates = () => {
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [accountsSignInPath, setAccountsSignInPath] = useState(
+    buildAccountsSignInPath(APP_HOME_PATH),
+  );
+  const [hasFailedSignIn, setHasFailedSignIn] = useState(false);
 
-  return { isSubmitting, setIsSubmitting };
+  return { accountsSignInPath, setAccountsSignInPath, hasFailedSignIn, setHasFailedSignIn };
 };
 
 export default useSignInStates;

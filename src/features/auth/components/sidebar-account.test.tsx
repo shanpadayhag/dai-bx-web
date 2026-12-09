@@ -10,6 +10,8 @@ import renderWithToaster from '@/test-support/render-with-toaster';
 
 const routerReplace = vi.hoisted(() => vi.fn());
 const stableRouter = vi.hoisted(() => ({ push: vi.fn(), replace: routerReplace }));
+const signOutRedirect = 'https://accounts.example.test/oauth/end-session?id_token_hint=token';
+const locationAssign = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => stableRouter }));
 
 const backendServer = startBackendServer();
@@ -31,6 +33,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   routerReplace.mockReset();
+  locationAssign.mockReset();
+  vi.unstubAllGlobals();
   window.localStorage.clear();
   window.sessionStorage.clear();
 });
@@ -50,28 +54,30 @@ test('the sidebar shows who is signed in', async () => {
   expect(screen.getByText('SP')).toBeInTheDocument();
 });
 
-test('signing out from the sidebar ends the session and goes to sign in', async () => {
+test('signing out from the sidebar ends the session and follows Accounts’ sign-out address', async () => {
   let signOutRequestCount = 0;
   backendServer.use(
     http.post('/backend/auth/sign-out', () => {
       signOutRequestCount += 1;
-      return HttpResponse.json({ status: 'signed_out' });
+      return HttpResponse.json({ redirect: signOutRedirect });
     }),
   );
   const user = userEvent.setup();
+  vi.stubGlobal('location', { ...window.location, assign: locationAssign });
   renderSignedInSidebar();
 
   await user.click(await screen.findByRole('button', { name: 'Sign out' }));
 
-  await vi.waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/sign-in'));
+  await vi.waitFor(() => expect(locationAssign).toHaveBeenCalledWith(signOutRedirect));
   expect(signOutRequestCount).toBe(1);
 });
 
 test('signing out leaves no DaiBX data in the browser', async () => {
   backendServer.use(
-    http.post('/backend/auth/sign-out', () => HttpResponse.json({ status: 'signed_out' })),
+    http.post('/backend/auth/sign-out', () => HttpResponse.json({ redirect: signOutRedirect })),
   );
   const user = userEvent.setup();
+  vi.stubGlobal('location', { ...window.location, assign: locationAssign });
   renderSignedInSidebar();
   await screen.findByText('Shan Padayhag');
   window.localStorage.setItem('daibx:last-board-id', 'board-1');
@@ -80,7 +86,7 @@ test('signing out leaves no DaiBX data in the browser', async () => {
 
   await user.click(screen.getByRole('button', { name: 'Sign out' }));
 
-  await vi.waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/sign-in'));
+  await vi.waitFor(() => expect(locationAssign).toHaveBeenCalledWith(signOutRedirect));
   expect(Object.keys(window.localStorage)).toEqual([]);
   expect(Object.keys(window.sessionStorage)).toEqual([]);
 });

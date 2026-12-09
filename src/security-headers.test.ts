@@ -4,7 +4,7 @@ import nextConfig from '../next.config';
 import { buildContentSecurityPolicy } from '@/core/security/security-headers';
 
 const APP_URL = 'https://dai-bx.vercel.app';
-const PAGE_PATHS = ['/', '/sign-in', '/set-up-authenticator', '/tasks', '/board', '/calendar'];
+const PAGE_PATHS = ['/', '/sign-in', '/settings', '/tasks', '/board', '/calendar'];
 
 const PRODUCTION_CONTENT_SECURITY_POLICY = [
   "default-src 'self'",

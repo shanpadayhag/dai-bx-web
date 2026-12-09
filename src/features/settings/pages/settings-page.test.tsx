@@ -20,40 +20,8 @@ const storedAccount = {
   email: 'shan@daibx.test',
   accentColor: 'blue',
   theme: 'system',
-  security: { recoveryCodesRemaining: 7, activeSessionCount: 2 },
+  manageUrl: 'https://accounts.example.test/account',
 };
-
-const newRecoveryCodes = [
-  'K7QM-2XRD-9FTB',
-  'P4VN-8HWC-3JZE',
-  'T9AR-6KXQ-1MDW',
-  'B2HS-5NPY-7CGV',
-  'W8ZE-4QTJ-2RKA',
-  'M3XD-9BVF-6HNP',
-  'R6CK-1WZM-8TQY',
-  'G5JP-7AEH-4SXB',
-  'Y1TW-3MRC-9VDK',
-  'D4NF-8GKZ-5PQJ',
-];
-
-const storedSessions = [
-  {
-    id: 'session-laptop',
-    createdAt: '2026-10-20T08:00:00Z',
-    lastSeenAt: new Date().toISOString(),
-    userAgent:
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 13_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
-    isCurrent: true,
-  },
-  {
-    id: 'session-phone',
-    createdAt: '2026-10-21T08:00:00Z',
-    lastSeenAt: '2026-10-24T08:00:00Z',
-    userAgent:
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
-    isCurrent: false,
-  },
-];
 
 const storedCategories = [
   { id: 'category-goals', name: 'Goals', color: '#7c95bd' },
@@ -74,11 +42,9 @@ const storedTimeTrackingSettings: TimeTrackingSettings = {
 let currentAccount = storedAccount;
 let currentTimeTrackingSettings = storedTimeTrackingSettings;
 let timeTrackingPatches: unknown[] = [];
-let currentSessions = storedSessions;
 
 beforeEach(() => {
   currentAccount = structuredClone(storedAccount);
-  currentSessions = structuredClone(storedSessions);
   currentTimeTrackingSettings = structuredClone(storedTimeTrackingSettings);
   timeTrackingPatches = [];
   backendServer.use(
@@ -92,7 +58,6 @@ beforeEach(() => {
       return HttpResponse.json(currentTimeTrackingSettings);
     }),
     http.get('/backend/account', () => HttpResponse.json(currentAccount)),
-    http.get('/backend/account/sessions', () => HttpResponse.json({ sessions: currentSessions })),
     http.get('/backend/categories', () => HttpResponse.json(storedCategories)),
     http.get('/backend/account/notifications', () =>
       HttpResponse.json({
@@ -108,6 +73,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   routerReplace.mockReset();
+  vi.unstubAllGlobals();
   forgetAppearance();
 });
 
@@ -129,29 +95,19 @@ const captureRequest = (
 const openSettings = async () => {
   const user = userEvent.setup();
   renderWithToaster(<SettingsPage />);
-  await screen.findByText(/shan@daibx\.test/);
+  await screen.findByText('shan@daibx.test');
   return user;
 };
 
-const openDialog = async (user: ReturnType<typeof userEvent.setup>, dialogTitle: string) => {
-  const dialogHeading = screen.getByRole('heading', { name: dialogTitle, hidden: true });
-  const titledDialog = dialogHeading.closest<HTMLElement>('[role="dialog"]');
-  const dialogTrigger = document.querySelector<HTMLElement>(
-    `[popovertarget="${titledDialog?.id ?? ''}"]`,
-  );
-  if (titledDialog === null || dialogTrigger === null) {
-    throw new Error(`${dialogTitle} has no dialog or no button that opens it`);
-  }
-  await user.click(dialogTrigger);
-  return titledDialog;
-};
-
-test('the page shows the account, its recovery codes and its signed-in devices', async () => {
+test('the account section names the person and links to Accounts to manage it', async () => {
   await openSettings();
 
-  expect(screen.getByLabelText('Name')).toHaveValue('Shan Padayhag');
-  expect(screen.getByText('7 of 10 left')).toBeInTheDocument();
-  expect(screen.getByText(/signed in on 2 devices/)).toBeInTheDocument();
+  expect(screen.getByText('Shan Padayhag')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Manage your account' })).toHaveAttribute(
+    'href',
+    'https://accounts.example.test/account',
+  );
+  expect(screen.queryByLabelText(/password/i)).toBeNull();
 });
 
 test('a link to a section brings that section into view once the settings load', async () => {
@@ -225,269 +181,24 @@ test('two quick appearance changes both stick', async () => {
   });
 });
 
-test('a new name is saved when the field is left', async () => {
-  const profileChangedListener = vi.fn();
-  window.addEventListener('daibx:profile-changed', profileChangedListener);
-  const readPatch = captureRequest('patch', '/backend/account', () =>
-    HttpResponse.json({ ...storedAccount, name: 'Shan P.' }),
-  );
-  const user = await openSettings();
-
-  await user.clear(screen.getByLabelText('Name'));
-  await user.type(screen.getByLabelText('Name'), 'Shan P.');
-  await user.tab();
-
-  expect(await screen.findByText('Name saved')).toBeInTheDocument();
-  expect(readPatch()).toEqual({ name: 'Shan P.' });
-  expect(profileChangedListener).toHaveBeenCalledTimes(1);
-  window.removeEventListener('daibx:profile-changed', profileChangedListener);
-});
-
-test('changing the password reports success and the other devices signing out', async () => {
-  const readChange = captureRequest('post', '/backend/account/password', () => {
-    currentAccount = {
-      ...currentAccount,
-      security: { ...currentAccount.security, activeSessionCount: 1 },
-    };
-    return HttpResponse.json({ status: 'password_changed' });
-  });
-  const user = await openSettings();
-  const passwordDialog = await openDialog(user, 'Change password');
-
-  await user.type(
-    within(passwordDialog).getByLabelText('Current password'),
-    'violet lantern drifts past seven quiet docks',
-  );
-  await user.type(
-    within(passwordDialog).getByLabelText('New password'),
-    'amber kettle hums beneath nine slow bridges',
-  );
-  await user.click(within(passwordDialog).getByRole('button', { name: 'Change password' }));
-
-  expect(await screen.findByText('Password changed')).toBeInTheDocument();
-  expect(readChange()).toEqual({
-    currentPassword: 'violet lantern drifts past seven quiet docks',
-    newPassword: 'amber kettle hums beneath nine slow bridges',
-  });
-  expect(await screen.findByText(/signed in on 1 device\b/)).toBeInTheDocument();
-});
-
-test('a wrong current password shows the backend message', async () => {
-  captureRequest('post', '/backend/account/password', () =>
-    HttpResponse.json({ error: 'your current password is incorrect' }, { status: 422 }),
-  );
-  const user = await openSettings();
-  const passwordDialog = await openDialog(user, 'Change password');
-
-  await user.type(
-    within(passwordDialog).getByLabelText('Current password'),
-    'wrong wrong wrong wrong',
-  );
-  await user.type(
-    within(passwordDialog).getByLabelText('New password'),
-    'amber kettle hums beneath nine slow bridges',
-  );
-  await user.click(within(passwordDialog).getByRole('button', { name: 'Change password' }));
-
-  expect(await screen.findByText('Your current password is incorrect.')).toBeInTheDocument();
-});
-
-test('changing the email sends a link to the new address', async () => {
-  const readChange = captureRequest('post', '/backend/account/email', () =>
-    HttpResponse.json({ status: 'confirmation_email_sent' }, { status: 202 }),
-  );
-  const user = await openSettings();
-  const emailDialog = await openDialog(user, 'Change email');
-
-  await user.type(within(emailDialog).getByLabelText('New email'), 'new@daibx.test');
-  await user.type(
-    within(emailDialog).getByLabelText('Password'),
-    'violet lantern drifts past seven quiet docks',
-  );
-  await user.type(within(emailDialog).getByLabelText('Authenticator code'), '123456');
-  await user.click(within(emailDialog).getByRole('button', { name: 'Send confirmation link' }));
-
-  expect(await screen.findByText('Check new@daibx.test')).toBeInTheDocument();
-  expect(readChange()).toEqual({
-    newEmail: 'new@daibx.test',
-    password: 'violet lantern drifts past seven quiet docks',
-    code: '123456',
-  });
-});
-
-test('making new recovery codes shows them once and resets the count', async () => {
-  captureRequest('post', '/backend/account/recovery-codes', () => {
-    currentAccount = {
-      ...currentAccount,
-      security: { ...currentAccount.security, recoveryCodesRemaining: 10 },
-    };
-    return HttpResponse.json({ recoveryCodes: newRecoveryCodes });
-  });
-  const user = await openSettings();
-  const codesDialog = await openDialog(user, 'Make new recovery codes');
-
-  await user.type(
-    within(codesDialog).getByLabelText('Password'),
-    'violet lantern drifts past seven quiet docks',
-  );
-  await user.type(within(codesDialog).getByLabelText('Authenticator code'), '123456');
-  await user.click(within(codesDialog).getByRole('button', { name: 'Make new codes' }));
-
-  expect(await screen.findByText('D4NF-8GKZ-5PQJ')).toBeInTheDocument();
-  expect(await screen.findByText('10 of 10 left')).toBeInTheDocument();
-});
-
-test('replacing the authenticator walks through a new key and confirms it', async () => {
-  const readStart = captureRequest('post', '/backend/account/authenticator', () =>
-    HttpResponse.json({ next: 'set_up_authenticator' }),
-  );
-  backendServer.use(
-    http.get('/backend/auth/mfa/setup', () =>
-      HttpResponse.json({
-        otpauthUri:
-          'otpauth://totp/DaiBX:shan%40daibx.test?secret=JBSWY3DPEHPK3PXP&issuer=DaiBX&algorithm=SHA1&digits=6&period=30',
-        manualEntryKey: 'JBSW Y3DP EHPK 3PXP',
-      }),
-    ),
-  );
-  const readConfirm = captureRequest('post', '/backend/account/authenticator/confirm', () =>
-    HttpResponse.json({ status: 'authenticator_replaced' }),
-  );
-  const user = await openSettings();
-  const replaceDialog = await openDialog(user, 'Replace authenticator');
-
-  await user.type(
-    within(replaceDialog).getByLabelText('Password'),
-    'violet lantern drifts past seven quiet docks',
-  );
-  await user.type(
-    within(replaceDialog).getByLabelText('Current code or a recovery code'),
-    'K7QM-2XRD-9FTB',
-  );
-  await user.click(within(replaceDialog).getByRole('button', { name: 'Continue to setup' }));
-  expect(
-    await within(replaceDialog).findByTitle('QR code for your authenticator app'),
-  ).toBeInTheDocument();
-  await user.type(within(replaceDialog).getByLabelText('Code from the new app'), '654321');
-  await user.click(within(replaceDialog).getByRole('button', { name: 'Replace authenticator' }));
-
-  expect(await screen.findByText('Authenticator replaced')).toBeInTheDocument();
-  expect(readStart()).toEqual({
-    password: 'violet lantern drifts past seven quiet docks',
-    code: 'K7QM-2XRD-9FTB',
-  });
-  expect(readConfirm()).toEqual({ code: '654321' });
-});
-
-test('signing out goes to sign in and forgets this browser’s appearance', async () => {
+test('signing out follows Accounts’ sign-out address and forgets this browser’s appearance', async () => {
+  const signOutRedirect =
+    'https://accounts.example.test/oauth/end-session?id_token_hint=token&post_logout_redirect_uri=https%3A%2F%2Fdaibx.test%2Fsign-in';
   captureRequest('post', '/backend/auth/sign-out', () =>
-    HttpResponse.json({ status: 'signed_out' }),
+    HttpResponse.json({ redirect: signOutRedirect }),
   );
   window.localStorage.setItem(
     'daibx:appearance',
     JSON.stringify({ accentColor: 'teal', theme: 'dark' }),
   );
   const user = await openSettings();
+  const locationAssign = vi.fn();
+  vi.stubGlobal('location', { ...window.location, assign: locationAssign });
 
   await user.click(screen.getByRole('button', { name: 'Sign out' }));
 
-  await vi.waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/sign-in'));
+  await vi.waitFor(() => expect(locationAssign).toHaveBeenCalledWith(signOutRedirect));
   expect(window.localStorage.getItem('daibx:appearance')).toBeNull();
-});
-
-test('the devices dialog lists every session, marking this one', async () => {
-  const user = await openSettings();
-
-  const sessionsDialog = await openDialog(user, 'Signed-in devices');
-
-  expect(within(sessionsDialog).getByText('Chrome on macOS')).toBeInTheDocument();
-  expect(within(sessionsDialog).getByText('Safari on iOS')).toBeInTheDocument();
-  expect(within(sessionsDialog).getByText('This device')).toBeInTheDocument();
-  expect(within(sessionsDialog).getAllByRole('button', { name: /^End / })).toHaveLength(1);
-});
-
-test('ending another device needs the password and refreshes the list', async () => {
-  const readEnd = captureRequest('post', '/backend/account/sessions/end', () => {
-    currentSessions = currentSessions.filter((listedSession) => listedSession.isCurrent);
-    return HttpResponse.json({ status: 'session_ended' });
-  });
-  const user = await openSettings();
-  const sessionsDialog = await openDialog(user, 'Signed-in devices');
-
-  await user.type(
-    within(sessionsDialog).getByLabelText('Your password'),
-    'violet lantern drifts past seven quiet docks',
-  );
-  await user.click(within(sessionsDialog).getByRole('button', { name: 'End Safari on iOS' }));
-
-  expect(await screen.findByText('Device signed out')).toBeInTheDocument();
-  expect(readEnd()).toEqual({
-    sessionId: 'session-phone',
-    password: 'violet lantern drifts past seven quiet docks',
-  });
-  await vi.waitFor(() =>
-    expect(within(sessionsDialog).queryByText('Safari on iOS')).not.toBeInTheDocument(),
-  );
-});
-
-test('signing out everywhere needs the password and goes to sign in', async () => {
-  const readEndAll = captureRequest('post', '/backend/account/sessions/end-all', () =>
-    HttpResponse.json({ status: 'signed_out' }),
-  );
-  const user = await openSettings();
-  const sessionsDialog = await openDialog(user, 'Signed-in devices');
-
-  await user.type(
-    within(sessionsDialog).getByLabelText('Your password'),
-    'violet lantern drifts past seven quiet docks',
-  );
-  await user.click(within(sessionsDialog).getByRole('button', { name: 'Sign out everywhere' }));
-
-  await vi.waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/sign-in'));
-  expect(readEndAll()).toEqual({ password: 'violet lantern drifts past seven quiet docks' });
-});
-
-test('deleting the account needs the exact words and lands on the marketing page', async () => {
-  const readDelete = captureRequest('post', '/backend/account/delete', () =>
-    HttpResponse.json({ status: 'account_deleted' }),
-  );
-  const user = await openSettings();
-  const deleteDialog = await openDialog(user, 'Delete your account?');
-
-  await user.type(
-    within(deleteDialog).getByLabelText('Password'),
-    'violet lantern drifts past seven quiet docks',
-  );
-  await user.type(within(deleteDialog).getByLabelText('Authenticator code'), '123456');
-  await user.type(
-    within(deleteDialog).getByLabelText('Type “delete my account” to confirm'),
-    'delete my account',
-  );
-  await user.click(within(deleteDialog).getByRole('button', { name: 'Delete account' }));
-
-  await vi.waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/'));
-  expect(readDelete()).toEqual({
-    password: 'violet lantern drifts past seven quiet docks',
-    code: '123456',
-    confirmation: 'delete my account',
-  });
-});
-
-test('deleting with the wrong words shows the backend message and stays', async () => {
-  captureRequest('post', '/backend/account/delete', () =>
-    HttpResponse.json({ error: 'type "delete my account" to confirm' }, { status: 422 }),
-  );
-  const user = await openSettings();
-  const deleteDialog = await openDialog(user, 'Delete your account?');
-
-  await user.type(
-    within(deleteDialog).getByLabelText('Type “delete my account” to confirm'),
-    'delete it',
-  );
-  await user.click(within(deleteDialog).getByRole('button', { name: 'Delete account' }));
-
-  expect(await screen.findByText('Type "delete my account" to confirm.')).toBeInTheDocument();
-  expect(routerReplace).not.toHaveBeenCalled();
 });
 
 test('the categories section lists the categories from the API', async () => {
@@ -704,7 +415,7 @@ test('a shorter check-in gap brings the next check-in forward', async () => {
         <SettingsPage />
       </TrackingProvider>,
     );
-    await screen.findByText(/shan@daibx\.test/);
+    await screen.findByText('shan@daibx.test');
     expect(screen.queryByRole('region', { name: 'Check-in' })).not.toBeInTheDocument();
 
     const intervalInput = screen.getByLabelText('Check in every');

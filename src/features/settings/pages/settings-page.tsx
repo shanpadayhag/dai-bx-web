@@ -3,7 +3,6 @@
 import { RotateCw, WifiOff } from 'lucide-react';
 import { useEffect } from 'react';
 import type { ThemeMode } from '@/core/appearance';
-import Badge from '@/core/components/atoms/badge';
 import Button from '@/core/components/atoms/button';
 import Input from '@/core/components/atoms/input';
 import Switch from '@/core/components/atoms/switch';
@@ -15,19 +14,12 @@ import SegmentedControl from '@/core/components/molecules/segmented-control';
 import AccentPicker from '@/features/settings/components/accent-picker';
 import CalendarTimeZoneSetting from '@/features/settings/components/calendar-time-zone-setting';
 import CategoryList from '@/features/settings/components/category-list';
-import ChangeEmailDialog from '@/features/settings/components/change-email-dialog';
-import ChangePasswordDialog from '@/features/settings/components/change-password-dialog';
-import DeleteAccountDialog from '@/features/settings/components/delete-account-dialog';
 import DeleteCategoryDialog from '@/features/settings/components/delete-category-dialog';
-import NewRecoveryCodesDialog from '@/features/settings/components/new-recovery-codes-dialog';
-import ReplaceAuthenticatorDialog from '@/features/settings/components/replace-authenticator-dialog';
-import SessionsDialog, { SESSIONS_DIALOG_ID } from '@/features/settings/components/sessions-dialog';
 import MinutesInput from '@/features/settings/components/minutes-input';
 import PlanningHoursSetting from '@/features/settings/components/planning-hours-setting';
 import NotificationsSection from '@/features/notifications/components/notifications-section';
 import SettingRow from '@/features/settings/components/setting-row';
 import SettingsSection from '@/features/settings/components/settings-section';
-import { LOW_RECOVERY_CODE_COUNT, RECOVERY_CODE_TOTAL } from '@/features/settings/entities/account';
 import useSettingsEvents from '@/features/settings/events/use-settings-events';
 import useSettingsStates from '@/features/settings/states/use-settings-states';
 
@@ -38,9 +30,6 @@ const themeOptions: readonly { label: string; theme: ThemeMode }[] = [
 ];
 
 const WORKING_HOURS_SECTION_ID = 'working-hours';
-
-const describeDeviceCount = (activeSessionCount: number) =>
-  `${activeSessionCount} device${activeSessionCount === 1 ? '' : 's'}`;
 
 const SettingsPage = () => {
   const states = useSettingsStates();
@@ -63,7 +52,7 @@ const SettingsPage = () => {
   const header = (
     <PageHeader
       title="Settings"
-      description="Your profile, how DaiBX looks, and how it tracks time."
+      description="Your account, how DaiBX looks, and how it tracks time."
     />
   );
 
@@ -95,7 +84,6 @@ const SettingsPage = () => {
   const account = states.account;
   const timeTracking = states.timeTrackingSettings;
   const { timeTrackingResetCount } = states;
-  const hasFewRecoveryCodes = account.security.recoveryCodesRemaining <= LOW_RECOVERY_CODE_COUNT;
   const selectedThemeLabel =
     themeOptions.find((themeOption) => themeOption.theme === account.theme)?.label ?? 'System';
 
@@ -104,79 +92,26 @@ const SettingsPage = () => {
       {header}
       <div className="rounded-2xl border border-border bg-background px-5 py-8 shadow-soft sm:px-8">
         <SettingsSection
-          title="Profile"
-          description="Shown on your workspace and in shared boards."
-        >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Name" htmlFor="profile-name">
-              <Input
-                key={account.name}
-                id="profile-name"
-                name="name"
-                autoComplete="name"
-                defaultValue={account.name}
-                onBlur={(blurEvent) => void events.handleSaveName(blurEvent.currentTarget.value)}
-                onKeyDown={(keyEvent) => {
-                  if (keyEvent.key === 'Enter') keyEvent.currentTarget.blur();
-                }}
-              />
-            </Field>
-          </div>
-        </SettingsSection>
-        <SettingsSection
-          title="Security"
-          description="How you sign in, and what to do if you lose a device. Changes here ask for your password and a code."
+          title="Account"
+          description="Your name, email, password, authenticator, devices and deleting the account live in Accounts, the one sign-in for DaiBX and its sister apps."
         >
           <SettingRow
-            title="Email"
-            description={`${account.email}. Sign-in links and resets go here.`}
+            title={account.name}
+            description={account.email}
             control={
-              <Button variant="secondary" size="sm" popoverTarget="change-email-dialog">
-                Change
-              </Button>
-            }
-          />
-          <SettingRow
-            title="Password"
-            description="Changing it signs out your other devices."
-            control={
-              <Button variant="secondary" size="sm" popoverTarget="change-password-dialog">
-                Change
-              </Button>
-            }
-          />
-          <SettingRow
-            title="Authenticator app"
-            description="Every sign-in asks for its code unless the device is remembered."
-            control={
-              <Button variant="secondary" size="sm" popoverTarget="replace-authenticator-dialog">
-                Replace
-              </Button>
-            }
-          />
-          <SettingRow
-            title={
-              <>
-                Recovery codes
-                <Badge tone={hasFewRecoveryCodes ? 'warning' : 'neutral'} className="tabular-nums">
-                  {account.security.recoveryCodesRemaining} of {RECOVERY_CODE_TOTAL} left
-                </Badge>
-              </>
-            }
-            description="Each signs you in once if you lose your phone."
-            control={
-              <Button variant="secondary" size="sm" popoverTarget="new-recovery-codes-dialog">
-                New codes
-              </Button>
-            }
-          />
-          <SettingRow
-            title="Signed-in devices"
-            description={`You’re signed in on ${describeDeviceCount(account.security.activeSessionCount)}. See each one, end any you don’t recognise, or sign out everywhere.`}
-            control={
-              <Button variant="secondary" size="sm" popoverTarget={SESSIONS_DIALOG_ID}>
-                Manage
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" href={account.manageUrl} leavesApp>
+                  Manage your account
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={states.isSigningOut}
+                  onClick={() => void events.handleSignOut()}
+                >
+                  Sign out
+                </Button>
+              </div>
             }
           />
         </SettingsSection>
@@ -341,27 +276,6 @@ const SettingsPage = () => {
           workingHoursEnd={timeTracking.workingHoursEnd}
           workingHoursSectionId={WORKING_HOURS_SECTION_ID}
         />
-        <SettingsSection
-          title="Account"
-          description="Sign out of this device, or erase the account and everything in it."
-        >
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              disabled={states.isSigningOut}
-              onClick={() => void events.handleSignOut()}
-            >
-              Sign out
-            </Button>
-            <Button
-              variant="ghost"
-              className="text-danger hover:bg-danger-soft hover:text-danger"
-              popoverTarget="delete-account-dialog"
-            >
-              Delete account
-            </Button>
-          </div>
-        </SettingsSection>
       </div>
       <DeleteCategoryDialog
         categoryName={
@@ -370,41 +284,6 @@ const SettingsPage = () => {
         }
         isSubmitting={states.submittingDialogId === 'delete-category-dialog'}
         onConfirm={() => void events.handleConfirmDeleteCategory()}
-      />
-      <ChangeEmailDialog
-        isSubmitting={states.submittingDialogId === 'change-email-dialog'}
-        onSubmit={(submitEvent) => void events.handleChangeEmail(submitEvent)}
-      />
-      <ChangePasswordDialog
-        isSubmitting={states.submittingDialogId === 'change-password-dialog'}
-        onSubmit={(submitEvent) => void events.handleChangePassword(submitEvent)}
-      />
-      <ReplaceAuthenticatorDialog
-        replacementSetup={states.replacementSetup}
-        isSubmitting={states.submittingDialogId === 'replace-authenticator-dialog'}
-        onSubmitIdentity={(submitEvent) =>
-          void events.handleStartAuthenticatorReplacement(submitEvent)
-        }
-        onSubmitNewCode={(submitEvent) =>
-          void events.handleConfirmAuthenticatorReplacement(submitEvent)
-        }
-      />
-      <NewRecoveryCodesDialog
-        newRecoveryCodes={states.newRecoveryCodes}
-        isSubmitting={states.submittingDialogId === 'new-recovery-codes-dialog'}
-        onSubmit={(submitEvent) => void events.handleRegenerateRecoveryCodes(submitEvent)}
-        onCopyCodes={() => void events.handleCopyNewRecoveryCodes()}
-        onDone={events.handleFinishNewRecoveryCodes}
-      />
-      <SessionsDialog
-        accountSessions={states.accountSessions}
-        currentTime={new Date()}
-        isSubmitting={states.submittingDialogId === SESSIONS_DIALOG_ID}
-        onSubmit={(submitEvent) => void events.handleSubmitSessions(submitEvent)}
-      />
-      <DeleteAccountDialog
-        isSubmitting={states.submittingDialogId === 'delete-account-dialog'}
-        onSubmit={(submitEvent) => void events.handleDeleteAccount(submitEvent)}
       />
     </div>
   );

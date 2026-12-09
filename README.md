@@ -2,7 +2,7 @@
 
 The web frontend for DaiBX: one open-source workspace for nested tasks, a board and a calendar. Starting a task opens a calendar event and finishing it sets the end, with check-ins for when you step away.
 
-Live at [dai-bx.vercel.app](https://dai-bx.vercel.app). Accounts, tasks, the board, the calendar, time tracking, card schedules, card triggers, the card archive, group schedules, automatic scheduling, the Today screen, the activity feed, notifications and search run on the [Axum API](https://github.com/shanpadayhag/dai-bx-api). Every feature reads from `data_sources/backend/`. DaiBX 2 is retired; its code stays on the `v2` branch.
+Live at [dai-bx.vercel.app](https://dai-bx.vercel.app). Tasks, the board, the calendar, time tracking, card schedules, card triggers, the card archive, group schedules, automatic scheduling, the Today screen, the activity feed, notifications and search run on the [Axum API](https://github.com/shanpadayhag/dai-bx-api). Every feature reads from `data_sources/backend/`. DaiBX 2 is retired; its code stays on the `v2` branch.
 
 ## Releases
 
@@ -26,6 +26,8 @@ Live at [dai-bx.vercel.app](https://dai-bx.vercel.app). Accounts, tasks, the boa
 ## Backend
 
 Next.js is frontend only: there are no route handlers or server actions. The browser calls the Axum API at `/backend/...` on this app's own origin, and `src/proxy.ts` forwards it to `API_ORIGIN` with the `/backend` prefix removed, adding the `ORIGIN_SECRET` the API requires. The proxy runs for `/backend` only, never for pages. The page and the API share one origin, so the API's HttpOnly cookies are first-party.
+
+People sign in with [Accounts](https://github.com/shanpadayhag/accounts), the sign-in shared with Study Aid and Savings Tracker. `/sign-in` is one link to `/backend/auth/sign-in/start`, which the API answers with a redirect to Accounts; Accounts sends the browser back to `/backend/auth/callback`, where the API starts the session. The app never shows a password or code field. Settings links to Accounts for the name, email, password, authenticator, devices and deletion.
 
 Set `API_ORIGIN` and `ORIGIN_SECRET` before `dev` (see `.env.example`). Locally `API_ORIGIN` is the API's `cargo lambda watch` on `http://localhost:9000`, and `ORIGIN_SECRET` matches the API's `.env`. On Vercel, Production points at the production Lambda's Function URL and uses that Lambda's secret.
 

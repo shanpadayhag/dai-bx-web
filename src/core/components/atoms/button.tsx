@@ -9,6 +9,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
   size?: ButtonSize;
   href?: string;
+  leavesApp?: boolean;
   ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 };
@@ -33,6 +34,7 @@ const Button = ({
   variant = 'primary',
   size = 'md',
   href,
+  leavesApp = false,
   className,
   children,
   type = 'button',
@@ -44,6 +46,14 @@ const Button = ({
     sizeClassNames[size],
     className,
   );
+
+  if (href && leavesApp) {
+    return (
+      <a href={href} className={buttonClassName}>
+        {children}
+      </a>
+    );
+  }
 
   if (href) {
     return (
