@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, Plus, RotateCw, WifiOff } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import Button from '@/core/components/atoms/button';
+import { REDUCED_MOTION_QUERY } from '@/core/use-media-query';
 import IconButton from '@/core/components/atoms/icon-button';
 import EmptyState from '@/core/components/molecules/empty-state';
 import OccurrenceScopeDialog from '@/core/components/organisms/occurrence-scope-dialog';
@@ -92,7 +93,8 @@ const CalendarPage = () => {
     if (selectedEventId === null || window.matchMedia(SIDE_BY_SIDE_QUERY).matches) return;
     const eventPanel = document.getElementById(EVENT_PANEL_ID);
     if (eventPanel !== null && typeof eventPanel.scrollIntoView === 'function') {
-      eventPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const behavior = window.matchMedia(REDUCED_MOTION_QUERY).matches ? 'auto' : 'smooth';
+      eventPanel.scrollIntoView({ behavior, block: 'start' });
     }
   }, [selectedEventId]);
 

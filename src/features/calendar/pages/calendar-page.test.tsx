@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Category } from '@/core/category';
 import type { RepeatRule } from '@/core/repeat-rule';
+import { REDUCED_MOTION_QUERY } from '@/core/use-media-query';
 import type CalendarEventRecord from '@/features/calendar/entities/calendar-event-record';
 import CalendarPage from '@/features/calendar/pages/calendar-page';
 import type TaskRecord from '@/features/tasks/entities/task-record';
@@ -379,6 +380,31 @@ test("shows the week's events, with three overlapping ones as one stack", async 
   expect(screen.queryByRole('button', { name: /^Read chapter one / })).not.toBeInTheDocument();
   expect(screen.getByLabelText('Now, 6:02 PM')).toBeInTheDocument();
 });
+
+test.each([
+  ['glides', false, 'smooth'],
+  ['jumps, with reduced motion on,', true, 'auto'],
+] as const)(
+  'on a phone, opening an event %s to its details',
+  async (_, isMotionReduced, behavior) => {
+    const scrollIntoView = vi.fn();
+    vi.stubGlobal('matchMedia', (mediaQuery: string) => ({
+      matches: isMotionReduced && mediaQuery === REDUCED_MOTION_QUERY,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const user = await renderCalendar();
+      await user.click(eventButton('Gym'));
+
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior, block: 'start' });
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 test('an event across midnight shows on both days', async () => {
   await renderCalendar();
