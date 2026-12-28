@@ -1,14 +1,13 @@
 import type TaskRecord from '@/features/tasks/entities/task-record';
-import { NO_TASK_PLANNING, type TaskPlanning } from '@/features/tasks/entities/task-planning';
+import type TaskFieldChanges from '@/features/tasks/entities/task-field-changes';
+import { NO_TASK_PLANNING } from '@/features/tasks/entities/task-planning';
 
 export type LocalTaskChange =
   | { kind: 'add'; taskRecord: TaskRecord }
   | {
       kind: 'update';
       taskId: string;
-      taskName?: string;
-      estimateMinutes?: number | null;
-      planning?: TaskPlanning;
+      taskChanges: TaskFieldChanges;
     }
   | { kind: 'complete'; taskId: string }
   | { kind: 'reopen'; taskId: string }
@@ -150,14 +149,7 @@ export const applyTaskChange = (
     case 'update':
       return taskRecords.map((taskRecord) =>
         taskRecord.id === localChange.taskId
-          ? {
-              ...taskRecord,
-              ...(localChange.taskName === undefined ? {} : { name: localChange.taskName }),
-              ...(localChange.estimateMinutes === undefined
-                ? {}
-                : { estimateMinutes: localChange.estimateMinutes }),
-              ...localChange.planning,
-            }
+          ? { ...taskRecord, ...localChange.taskChanges }
           : taskRecord,
       );
     case 'complete': {

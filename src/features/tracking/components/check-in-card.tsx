@@ -1,3 +1,4 @@
+import { deviceTimeZone, formatClockInZone } from '@/core/time-zone';
 import { BellRing } from 'lucide-react';
 import Button from '@/core/components/atoms/button';
 import type RunningItem from '@/features/tracking/entities/running-item';
@@ -8,9 +9,6 @@ type CheckInCardProps = {
   onAnswerYes: (eventId: string) => void;
   onAnswerNo: (eventId: string) => void;
 };
-
-const formatClock = (moment: Date): string =>
-  `${String(moment.getHours()).padStart(2, '0')}:${String(moment.getMinutes()).padStart(2, '0')}`;
 
 const CheckInCard = ({ dueItems, onAnswerYes, onAnswerNo }: CheckInCardProps) => {
   if (dueItems.length === 0) return null;
@@ -31,7 +29,7 @@ const CheckInCard = ({ dueItems, onAnswerYes, onAnswerNo }: CheckInCardProps) =>
       </header>
       <ul className="divide-y divide-border overflow-y-auto">
         {dueItems.map((dueItem) => {
-          const sinceLabel = formatClock(checkInSinceMoment(dueItem));
+          const sinceLabel = formatClockInZone(checkInSinceMoment(dueItem), deviceTimeZone());
           return (
             <li key={dueItem.id} className="grid gap-2.5 px-4 py-3">
               <p className="text-[13px] text-foreground">

@@ -6,6 +6,7 @@ import readFormText from '@/core/form-text';
 import hidePopover, { showPopover } from '@/core/popover';
 import { trackedEventCountOf, type RenameEventsAnswer } from '@/core/rename-events';
 import reportAppError from '@/core/report-app-error';
+import toAppError from '@/core/to-app-error';
 import reportMissingItem from '@/core/report-missing-item';
 import archiveCard from '@/features/board/actions/archive-card';
 import clearCardValue from '@/features/board/actions/clear-card-value';
@@ -156,6 +157,7 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
     setDeleteTargetArchivedCardId,
     setBoards,
     setPageLoadError,
+    setBoardLoadError,
     setAddressedCardId,
     setAddressedArchivedCardId,
     setHighlightedArchivedCardId,
@@ -170,6 +172,8 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
     setDeleteTargetOptionId,
     setOpenCardId,
     setOpenCardDetail,
+    setCardLoadError,
+    setArchivedCardsLoadError,
     setMoveDialogListId,
     openCardDetail,
     pendingCardRename,
@@ -183,6 +187,9 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
   } = states;
   const router = useRouter();
   const lastWriteIdRef = useRef(0);
+  const lastBoardOpenIdRef = useRef(0);
+  const lastCardLoadIdRef = useRef(0);
+  const lastHistoryLoadIdRef = useRef(0);
 
   const shownBoard = useMemo(
     () => (optimisticBoard === null ? null : visibleBoard(optimisticBoard)),
@@ -200,6 +207,9 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
 
   const openBoard = useCallback(
     async (boardId: string | null) => {
+      lastBoardOpenIdRef.current += 1;
+      const boardOpenId = lastBoardOpenIdRef.current;
+      setBoardLoadError(null);
       setSelectedBoardId(boardId);
       setOptimisticBoard(null);
       setComposingListId(null);
@@ -209,13 +219,16 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
       if (boardId === null) return;
       localStorageBoardViewSource.saveLastBoardId(boardId);
       try {
-        showBoard(await findBoard(boardId));
+        const openedBoard = await findBoard(boardId);
+        if (boardOpenId === lastBoardOpenIdRef.current) showBoard(openedBoard);
       } catch (loadError) {
-        reportAppError(loadError);
+        const boardError = toAppError(loadError);
+        if (boardOpenId === lastBoardOpenIdRef.current) setBoardLoadError(boardError);
       }
     },
     [
       setArchivedCardsPage,
+      setBoardLoadError,
       setComposingListId,
       setOpenCardDetail,
       setOpenCardId,
@@ -239,6 +252,11 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
       setPageLoadError(pageError);
     }
   }, [openBoard, setAddressedArchivedCardId, setAddressedCardId, setBoards, setPageLoadError]);
+
+  const handleRetryBoard = useCallback(
+    () => void openBoard(selectedBoardId),
+    [openBoard, selectedBoardId],
+  );
 
   const handleSelectBoard = useCallback(
     (boardId: string) => {
@@ -633,9 +651,33 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
     [runBoardWrite],
   );
 
+  const loadCardDetail = useCallback(
+    async (cardId: string) => {
+      lastCardLoadIdRef.current += 1;
+      const cardLoadId = lastCardLoadIdRef.current;
+      setCardLoadError(null);
+      try {
+        const loadedDetail = await findCardDetail(cardId);
+        if (cardLoadId !== lastCardLoadIdRef.current) return;
+        setOpenCardDetail(loadedDetail);
+        setOpenCardSchedules(loadedDetail.schedules.map(cardScheduleFromRecord));
+        setOpenCardTriggers(loadedDetail.triggers);
+      } catch (loadError) {
+        const cardError = toAppError(loadError);
+        if (cardLoadId === lastCardLoadIdRef.current) setCardLoadError(cardError);
+      }
+    },
+    [setCardLoadError, setOpenCardDetail, setOpenCardSchedules, setOpenCardTriggers],
+  );
+
+  const handleRetryCard = useCallback(() => {
+    if (openCardId !== null) void loadCardDetail(openCardId);
+  }, [loadCardDetail, openCardId]);
+
   const handleOpenCard = useCallback(
     async (cardId: string) => {
       if (cardId.startsWith(PENDING_CARD_ID_PREFIX)) return;
+      lastHistoryLoadIdRef.current += 1;
       setOpenCardId(cardId);
       setOpenCardDetail(null);
       setOpenCardSchedules(null);
@@ -646,16 +688,10 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
       if (scheduleCategories === null) {
         findCategories().then(setScheduleCategories, reportAppError);
       }
-      try {
-        const loadedDetail = await findCardDetail(cardId);
-        setOpenCardDetail(loadedDetail);
-        setOpenCardSchedules(loadedDetail.schedules.map(cardScheduleFromRecord));
-        setOpenCardTriggers(loadedDetail.triggers);
-      } catch (loadError) {
-        reportAppError(loadError);
-      }
+      await loadCardDetail(cardId);
     },
     [
+      loadCardDetail,
       scheduleCategories,
       setCardHistoryPage,
       setOpenCardDetail,
@@ -696,6 +732,7 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
           runs: olderThan === null ? [] : (currentPages[scheduleId]?.runs ?? []),
           hasOlderRuns: false,
           isLoading: true,
+          loadError: null,
         },
       }));
       try {
@@ -709,14 +746,22 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
             ],
             hasOlderRuns: loadedRuns.length === SCHEDULE_RUNS_PAGE_SIZE,
             isLoading: false,
+            loadError: null,
           },
         }));
       } catch (loadError) {
-        setScheduleRunsPages((currentPages) => {
-          const { [scheduleId]: failedPage, ...otherPages } = currentPages;
-          return failedPage === undefined ? currentPages : otherPages;
-        });
-        reportAppError(loadError);
+        const runsError = toAppError(loadError);
+        const isFirstPage = olderThan === null;
+        setScheduleRunsPages((currentPages) => ({
+          ...currentPages,
+          [scheduleId]: {
+            runs: currentPages[scheduleId]?.runs ?? [],
+            hasOlderRuns: !isFirstPage,
+            isLoading: false,
+            loadError: isFirstPage ? runsError : null,
+          },
+        }));
+        if (!isFirstPage) reportAppError(runsError);
       }
     },
     [setScheduleRunsPages],
@@ -1033,13 +1078,17 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
   const handleLoadHistory = useCallback(
     async (olderThanMoveId: string | null) => {
       if (openCardId === null) return;
+      lastHistoryLoadIdRef.current += 1;
+      const historyLoadId = lastHistoryLoadIdRef.current;
       setCardHistoryPage((currentPage) => ({
         moves: olderThanMoveId === null ? [] : (currentPage?.moves ?? []),
         hasOlderMoves: false,
         isLoading: true,
+        loadError: null,
       }));
       try {
         const loadedHistory = await findCardHistory(openCardId, olderThanMoveId);
+        if (historyLoadId !== lastHistoryLoadIdRef.current) return;
         setCardHistoryPage((currentPage) => ({
           moves: [
             ...(olderThanMoveId === null ? [] : (currentPage?.moves ?? [])),
@@ -1047,14 +1096,19 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
           ],
           hasOlderMoves: loadedHistory.hasOlderMoves,
           isLoading: false,
+          loadError: null,
         }));
       } catch (loadError) {
-        setCardHistoryPage((currentPage) =>
-          currentPage === null || currentPage.moves.length === 0
-            ? null
-            : { ...currentPage, hasOlderMoves: true, isLoading: false },
-        );
-        reportAppError(loadError);
+        const historyError = toAppError(loadError);
+        if (historyLoadId !== lastHistoryLoadIdRef.current) return;
+        const isFirstPage = olderThanMoveId === null;
+        setCardHistoryPage((currentPage) => ({
+          moves: currentPage?.moves ?? [],
+          hasOlderMoves: !isFirstPage,
+          isLoading: false,
+          loadError: isFirstPage ? historyError : null,
+        }));
+        if (!isFirstPage) reportAppError(historyError);
       }
     },
     [openCardId, setCardHistoryPage],
@@ -1130,6 +1184,7 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
   const loadArchivedCards = useCallback(
     async (olderThanCardId: string | null) => {
       if (selectedBoardId === null) return;
+      setArchivedCardsLoadError(null);
       try {
         const loadedPage = await findArchivedCards(selectedBoardId, olderThanCardId);
         setArchivedCardsPage((currentPage) => ({
@@ -1140,10 +1195,11 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
           hasOlderCards: loadedPage.hasOlderCards,
         }));
       } catch (loadError) {
-        reportAppError(loadError);
+        if (olderThanCardId === null) setArchivedCardsLoadError(toAppError(loadError));
+        else reportAppError(loadError);
       }
     },
-    [selectedBoardId, setArchivedCardsPage],
+    [selectedBoardId, setArchivedCardsLoadError, setArchivedCardsPage],
   );
 
   const handleOpenArchivedCards = useCallback(() => {
@@ -1222,6 +1278,8 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
   return {
     shownBoard,
     handleLoadPage,
+    handleRetryBoard,
+    handleRetryCard,
     handleSelectBoard,
     handleSubmitNewBoard,
     handleSubmitNewList,

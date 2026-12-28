@@ -8,6 +8,7 @@ type TaskMatchRecord = {
   name: string;
   groupId: string;
   groupName: string;
+  groupHidden: boolean;
   parentNames: string[];
   done: boolean;
   running: boolean;
@@ -17,6 +18,7 @@ type GroupMatchRecord = {
   id: string;
   name: string;
   openTaskCount: number;
+  hidden: boolean;
 };
 
 type CardMatchRecord = {

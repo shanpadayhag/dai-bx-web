@@ -10,6 +10,7 @@ import type {
 import hidePopover, { showPopover } from '@/core/popover';
 import type { RepeatRule } from '@/core/repeat-rule';
 import reportAppError from '@/core/report-app-error';
+import toAppError from '@/core/to-app-error';
 import reportMissingItem from '@/core/report-missing-item';
 import { deviceTimeZone } from '@/core/time-zone';
 import { instantInZone, partsInZone } from '@/core/zoned-time';
@@ -41,6 +42,7 @@ import {
   type CalendarRangeRecord,
 } from '@/features/calendar/entities/calendar-event-record';
 import type CalendarRange from '@/features/calendar/entities/calendar-range';
+import { isRangeCovered } from '@/features/calendar/entities/calendar-range';
 import { readFormMoment } from '@/features/calendar/entities/form-moment';
 import {
   confirmEventWrite,
@@ -56,6 +58,7 @@ import { topLevelTaskChoices } from '@/features/calendar/entities/task-choice';
 import findCategories from '@/features/categories/actions/find-categories';
 import findGroupTasks from '@/features/tasks/actions/find-group-tasks';
 import findTaskGroups from '@/features/tasks/actions/find-task-groups';
+import { shownTaskGroups } from '@/features/tasks/entities/group-sections';
 import findTimeTrackingSettings from '@/features/tracking/actions/find-time-tracking-settings';
 import type TimeTrackingSettings from '@/features/tracking/entities/time-tracking-settings';
 
@@ -123,6 +126,8 @@ const useCalendarEvents = (states: ReturnType<typeof useCalendarStates>) => {
     setOptimisticCalendar,
     setScheduledMoves,
     setPageLoadError,
+    setIsLoadingRange,
+    setRangeLoadError,
     setSelectedEventId,
     setJumpedEventId,
     setNewEventDraft,
@@ -131,6 +136,8 @@ const useCalendarEvents = (states: ReturnType<typeof useCalendarStates>) => {
     taskGroupChoices,
     setTaskGroupChoices,
     setTaskChoicesByGroupId,
+    setTaskGroupsLoadError,
+    setTaskErrorsByGroupId,
   } = states;
   const router = useRouter();
   const lastWriteIdRef = useRef(0);
@@ -162,15 +169,22 @@ const useCalendarEvents = (states: ReturnType<typeof useCalendarStates>) => {
       lastRangeLoadIdRef.current += 1;
       const rangeLoadId = lastRangeLoadIdRef.current;
       const shownRange = shownRangeOf(shownView, shownAnchorDate, calendarTimeZone);
+      setRangeLoadError(null);
+      setIsLoadingRange(!isRangeCovered(shownRangeRef.current, shownRange));
       try {
         const rangeRecord = await findCalendarEvents(shownRange);
         if (rangeLoadId !== lastRangeLoadIdRef.current) return;
         showRangeRecord(shownRange, rangeRecord);
+        setIsLoadingRange(false);
       } catch (rangeError) {
-        reportAppError(rangeError);
+        const loadError = toAppError(rangeError);
+        if (rangeLoadId !== lastRangeLoadIdRef.current) return;
+        setIsLoadingRange(false);
+        if (isRangeCovered(shownRangeRef.current, shownRange)) reportAppError(loadError);
+        else setRangeLoadError(loadError);
       }
     },
-    [calendarTimeZone, showRangeRecord],
+    [calendarTimeZone, setIsLoadingRange, setRangeLoadError, showRangeRecord],
   );
 
   const showRange = useCallback(
@@ -278,26 +292,34 @@ const useCalendarEvents = (states: ReturnType<typeof useCalendarStates>) => {
 
   const handleLoadTaskGroups = useCallback(async () => {
     if (taskGroupChoices !== null) return;
+    setTaskGroupsLoadError(null);
     try {
       const taskGroups = await findTaskGroups();
-      setTaskGroupChoices(taskGroups.map(({ id, name }) => ({ id, name })));
+      setTaskGroupChoices(shownTaskGroups(taskGroups).map(({ id, name }) => ({ id, name })));
     } catch (loadError) {
-      reportAppError(loadError);
+      setTaskGroupsLoadError(toAppError(loadError));
     }
-  }, [setTaskGroupChoices, taskGroupChoices]);
+  }, [setTaskGroupChoices, setTaskGroupsLoadError, taskGroupChoices]);
 
   const handleLoadGroupTasks = useCallback(
-    (groupId: string) => {
-      findGroupTasks(groupId)
-        .then((groupTasks) =>
-          setTaskChoicesByGroupId((currentChoices) => ({
-            ...currentChoices,
-            [groupId]: topLevelTaskChoices(groupTasks),
-          })),
-        )
-        .catch(reportAppError);
+    async (groupId: string) => {
+      setTaskErrorsByGroupId((currentErrors) =>
+        Object.fromEntries(
+          Object.entries(currentErrors).filter(([failedGroupId]) => failedGroupId !== groupId),
+        ),
+      );
+      try {
+        const groupTasks = await findGroupTasks(groupId);
+        setTaskChoicesByGroupId((currentChoices) => ({
+          ...currentChoices,
+          [groupId]: topLevelTaskChoices(groupTasks),
+        }));
+      } catch (loadError) {
+        const tasksError = toAppError(loadError);
+        setTaskErrorsByGroupId((currentErrors) => ({ ...currentErrors, [groupId]: tasksError }));
+      }
     },
-    [setTaskChoicesByGroupId],
+    [setTaskChoicesByGroupId, setTaskErrorsByGroupId],
   );
 
   const handleSelectEvent = useCallback(

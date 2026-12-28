@@ -30,7 +30,7 @@ const MenuItem = ({
     popoverTarget={popoverTarget}
     onClick={onChoose}
     className={joinClassNames(
-      'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm transition-colors duration-150 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4 [&_svg]:shrink-0',
+      'flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm transition-colors duration-150 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40 pointer-coarse:h-11 [&_svg]:size-4 [&_svg]:shrink-0',
       tone === 'danger'
         ? 'text-danger hover:bg-danger-soft focus-visible:bg-danger-soft'
         : 'text-foreground hover:bg-surface-strong focus-visible:bg-surface-strong [&_svg]:text-muted-foreground',

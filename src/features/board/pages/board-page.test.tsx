@@ -1,3 +1,4 @@
+import { pickDate, pickTime } from '@/test-support/pick-values';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -21,6 +22,8 @@ import BoardPage from '@/features/board/pages/board-page';
 import TrackingProvider from '@/features/tracking/components/tracking-provider';
 import type RunningItemRecord from '@/features/tracking/entities/running-item-record';
 import startBackendServer from '@/test-support/backend-server';
+import holdAnswers from '@/test-support/hold-answers';
+import serverProblem from '@/test-support/server-problem';
 import renderWithToaster from '@/test-support/render-with-toaster';
 
 const routerReplace = vi.hoisted(() => vi.fn());
@@ -856,14 +859,14 @@ test('clearing a number field clears the value', async () => {
 test('a due time waits for a date, and clearing the date clears both', async () => {
   const user = await openBoardPage();
   const cardDialog = await openCard(user, 'Plan the week');
-  const dueTimeBox = within(cardDialog).getByLabelText('Due time, optional');
+  const dueTimeBox = within(cardDialog).getByLabelText(/^Due time, optional, /);
 
   expect(dueTimeBox).toBeDisabled();
-  fireEvent.change(within(cardDialog).getByLabelText('Due'), { target: { value: '2026-11-20' } });
+  await pickDate(user, within(cardDialog).getByLabelText('Due'), '2026-11-20');
   await waitFor(() => expect(serverCard('card-plan')?.dueDate).toBe('2026-11-20'));
-  const enabledTimeBox = within(cardDialog).getByLabelText('Due time, optional');
+  const enabledTimeBox = within(cardDialog).getByLabelText(/^Due time, optional, /);
   expect(enabledTimeBox).toBeEnabled();
-  fireEvent.change(enabledTimeBox, { target: { value: '09:30' } });
+  await pickTime(user, enabledTimeBox, '09:30');
   await waitFor(() => expect(serverCard('card-plan')?.dueTime).toBe('09:30'));
   await user.click(
     within(cardDialog).getByRole('button', { name: 'Clear due date', hidden: true }),
@@ -1259,17 +1262,13 @@ describe('card schedules', () => {
       within(scheduleDialog).getByRole('radio', { name: 'Repeating', hidden: true }),
     );
     await user.selectOptions(within(scheduleDialog).getByLabelText('Move to'), 'Done');
-    fireEvent.change(within(scheduleDialog).getByLabelText('First date'), {
-      target: { value: '2026-11-16' },
-    });
-    fireEvent.change(within(scheduleDialog).getByLabelText('Time'), {
-      target: { value: '18:00' },
-    });
+    await pickDate(user, within(scheduleDialog).getByLabelText('First date'), '2026-11-16');
+    await pickTime(user, within(scheduleDialog).getByLabelText('Time'), '18:00');
     await user.click(
       within(scheduleDialog).getByRole('button', { name: 'Add schedule', hidden: true }),
     );
 
-    expect(await within(cardDialog).findByText('Weekly on Monday · 18:00')).toBeInTheDocument();
+    expect(await within(cardDialog).findByText('Weekly on Monday · 6:00 PM')).toBeInTheDocument();
     expect(scheduleWrites).toEqual([
       {
         path: '/cards/card-plan/schedules',
@@ -1295,9 +1294,7 @@ describe('card schedules', () => {
       within(cardDialog).getByRole('button', { name: 'Add schedule', hidden: true }),
     );
     const scheduleDialog = screen.getByRole('dialog', { name: 'Add schedule', hidden: true });
-    fireEvent.change(within(scheduleDialog).getByLabelText('Date'), {
-      target: { value: '2020-01-06' },
-    });
+    await pickDate(user, within(scheduleDialog).getByLabelText('Date'), '2020-01-06');
     await user.click(
       within(scheduleDialog).getByRole('button', { name: 'Add schedule', hidden: true }),
     );
@@ -1407,6 +1404,21 @@ describe('card schedules', () => {
     );
   });
 
+  test('runs that fail to load say so and open on Try again', async () => {
+    const user = await openBoardPage();
+    const cardDialog = await openCard(user, 'Pay rent');
+    backendServer.use(
+      http.get('/backend/schedules/:scheduleId/runs', serverProblem, { once: true }),
+    );
+
+    await user.click(await within(cardDialog).findByText('Runs'));
+    await user.click(
+      await within(cardDialog).findByRole('button', { name: 'Try again', hidden: true }),
+    );
+
+    expect(await within(cardDialog).findByText('No runs yet.')).toBeInTheDocument();
+  });
+
   test('past runs load when the run list is opened', async () => {
     serverRuns.set('schedule-rent', [
       {
@@ -1433,7 +1445,7 @@ describe('card schedules', () => {
     expect(within(cardDialog).getByText('already there')).toBeInTheDocument();
     expect(within(cardDialog).getByText('By hand')).toBeInTheDocument();
     expect(within(cardDialog).getByText('1h 30m tracked')).toBeInTheDocument();
-    expect(within(cardDialog).getByText('Mon 9 Nov, 18:04')).toBeInTheDocument();
+    expect(within(cardDialog).getByText('Mon 9 Nov, 6:04 PM')).toBeInTheDocument();
   });
 });
 
@@ -1749,5 +1761,136 @@ describe('card workflow, history and archive', () => {
       await within(settingsDialog).findByText('Use days, weeks or months, like 3d, 2w or 1m.'),
     ).toBeInTheDocument();
     expect(within(settingsDialog).getByLabelText(/^Done/)).toHaveValue('1w');
+  });
+});
+
+test('switching boards shows the new board loading under its name, and a slow answer for the last one is ignored', async () => {
+  const slowStudies = holdAnswers();
+  const slowPersonal = holdAnswers();
+  const user = await openBoardPage();
+  backendServer.use(
+    http.get('/backend/boards/:boardId', async ({ params }) => {
+      if (params.boardId === 'board-studies') await slowStudies.answersReleased;
+      else await slowPersonal.answersReleased;
+      return HttpResponse.json(serverBoardOf(String(params.boardId)));
+    }),
+  );
+
+  await user.click(screen.getByRole('menuitem', { name: 'Studies', hidden: true }));
+
+  expect(screen.getByRole('status')).toHaveTextContent('Loading Studies');
+  expect(screen.queryByRole('region', { name: 'Backlog' })).toBeNull();
+
+  await user.click(screen.getByRole('menuitem', { name: 'Personal', hidden: true }));
+  expect(screen.getByRole('status')).toHaveTextContent('Loading Personal');
+  slowPersonal.releaseAnswers();
+  expect(await screen.findByRole('region', { name: 'Backlog' })).toBeVisible();
+  slowStudies.releaseAnswers();
+  await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+
+  expect(screen.getByRole('region', { name: 'Backlog' })).toBeVisible();
+});
+
+test('a board that fails to open says so and opens on Try again', async () => {
+  backendServer.use(http.get('/backend/boards/:boardId', serverProblem, { once: true }));
+  renderWithToaster(<BoardPage />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByRole('region', { name: 'Backlog' })).toBeVisible();
+});
+
+describe('loading a card’s details', () => {
+  const openCardWhileLoading = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: /Plan the week/ }));
+    return screen.getByRole('dialog', { name: 'Card details', hidden: true });
+  };
+
+  test('each part says it is loading, and no trigger is claimed before it is known', async () => {
+    const heldCard = holdAnswers();
+    const user = await openBoardPage();
+    backendServer.use(
+      http.get('/backend/cards/:cardId', async () => {
+        await heldCard.answersReleased;
+        return undefined;
+      }),
+    );
+
+    const cardDialog = await openCardWhileLoading(user);
+
+    for (const waitingLabel of [
+      'Loading notes',
+      'Loading tasks',
+      'Loading schedules',
+      'Loading workflow',
+    ]) {
+      expect(within(cardDialog).getByText(waitingLabel)).toBeInTheDocument();
+    }
+    expect(within(cardDialog).queryByText('Don’t move')).toBeNull();
+    heldCard.releaseAnswers();
+    expect(await within(cardDialog).findByText('A calm week.')).toBeInTheDocument();
+    expect(within(cardDialog).queryByText(/^Loading (notes|tasks|schedules|workflow)$/)).toBeNull();
+  });
+
+  test('a failed load says so in the panel and Try again fills it in', async () => {
+    const user = await openBoardPage();
+    backendServer.use(http.get('/backend/cards/:cardId', serverProblem, { once: true }));
+
+    const cardDialog = await openCardWhileLoading(user);
+    const cardAlert = await within(cardDialog).findByRole('alert', { hidden: true });
+    expect(cardAlert).toHaveTextContent('Something broke on our side');
+    expect(document.querySelector('[data-sonner-toast]')).toBeNull();
+    await user.click(within(cardAlert).getByRole('button', { name: 'Try again', hidden: true }));
+
+    expect(await within(cardDialog).findByText('A calm week.')).toBeInTheDocument();
+  });
+
+  test('a slow answer for the last card never fills the card open now', async () => {
+    const heldPlan = holdAnswers();
+    const user = await openBoardPage();
+    backendServer.use(
+      http.get('/backend/cards/:cardId', async ({ params }) => {
+        if (params.cardId !== 'card-plan') return undefined;
+        await heldPlan.answersReleased;
+        return undefined;
+      }),
+    );
+    serverNotes.set('card-plan', 'Notes of the plan card');
+
+    await openCardWhileLoading(user);
+    const cardDialog = await openCard(user, 'Pay rent');
+    heldPlan.releaseAnswers();
+    await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+
+    expect(within(cardDialog).getByText('A calm week.')).toBeInTheDocument();
+    expect(within(cardDialog).queryByText('Notes of the plan card')).toBeNull();
+  });
+
+  test('history and archived cards that fail to load offer Try again in their place', async () => {
+    const user = await openBoardPage();
+    backendServer.use(
+      http.get('/backend/cards/:cardId/history', serverProblem, { once: true }),
+      http.get('/backend/boards/:boardId/archived-cards', serverProblem, { once: true }),
+      http.get('/backend/cards/:cardId/history', () =>
+        HttpResponse.json({ moves: [], hasMore: false }),
+      ),
+      http.get('/backend/boards/:boardId/archived-cards', () =>
+        HttpResponse.json({ cards: [], hasMore: false }),
+      ),
+    );
+    const cardDialog = await openCard(user, 'Plan the week');
+
+    await user.click(within(cardDialog).getByText('History'));
+    await user.click(
+      await within(cardDialog).findByRole('button', { name: 'Try again', hidden: true }),
+    );
+    expect(await within(cardDialog).findByText(/^No moves yet/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Archived', hidden: true }));
+    const archivedDialog = screen.getByRole('dialog', { name: 'Archived cards', hidden: true });
+    await user.click(
+      await within(archivedDialog).findByRole('button', { name: 'Try again', hidden: true }),
+    );
+    expect(await within(archivedDialog).findByText('No archived cards.')).toBeInTheDocument();
   });
 });

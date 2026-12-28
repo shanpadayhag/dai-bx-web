@@ -1,17 +1,23 @@
 import { ArrowDown, CalendarClock, CalendarDays, Flag, Play } from 'lucide-react';
 import { useState } from 'react';
+import type AppError from '@/core/app-error';
 import Badge from '@/core/components/atoms/badge';
 import CompletionCircle from '@/core/components/atoms/completion-circle';
 import IconButton from '@/core/components/atoms/icon-button';
-import { formatClockInZone } from '@/core/time-zone';
+import LoadFailed from '@/core/components/molecules/load-failed';
+import LoadingStatus from '@/core/components/molecules/loading-status';
+import { formatClockRangeInZone } from '@/core/time-zone';
 import { formatEstimate } from '@/features/tasks/entities/estimate';
 import { formatDue, isDuePast } from '@/features/tasks/entities/task-planning';
+import UpNextSkeleton from '@/features/today/components/up-next-skeleton';
 import type UpNextTask from '@/features/today/entities/up-next-task';
 
 const UP_NEXT_SHOWN_COUNT = 5;
 
 type UpNextListProps = {
   upNextTasks: readonly UpNextTask[] | null;
+  loadError: AppError | null;
+  onRetry: () => void;
   timeZone: string;
   todayDate: string;
   runningSourceIds: ReadonlySet<string>;
@@ -21,6 +27,8 @@ type UpNextListProps = {
 
 const UpNextList = ({
   upNextTasks,
+  loadError,
+  onRetry,
   timeZone,
   todayDate,
   runningSourceIds,
@@ -44,7 +52,13 @@ const UpNextList = ({
         Up next
       </h2>
       {shownTasks === null ? (
-        <p className="px-2 pb-2 text-[13px] text-muted-foreground">Loading…</p>
+        loadError === null ? (
+          <LoadingStatus label="Loading what’s up next">
+            <UpNextSkeleton />
+          </LoadingStatus>
+        ) : (
+          <LoadFailed loadError={loadError} className="px-2 pb-2" onRetry={onRetry} />
+        )
       ) : shownTasks.length === 0 ? (
         <p className="px-2 pb-2 text-[13px] text-muted-foreground">
           Nothing due right now. Tasks show up here when their group is due or a block is planned
@@ -61,6 +75,7 @@ const UpNextList = ({
               >
                 <CompletionCircle
                   isDone={false}
+                  className="-m-[7px] pointer-coarse:-m-[13px]"
                   label={`Mark ${upNextTask.name} as done`}
                   onToggle={() => onTickTask(upNextTask.taskId)}
                 />
@@ -75,8 +90,11 @@ const UpNextList = ({
                       >
                         <CalendarClock aria-hidden="true" />
                         {upNextTask.isMissed ? <span className="font-sans">Missed</span> : null}
-                        {formatClockInZone(plannedBlock.startsAt, timeZone)}–
-                        {formatClockInZone(plannedBlock.endsAt, timeZone)}
+                        {formatClockRangeInZone(
+                          plannedBlock.startsAt,
+                          plannedBlock.endsAt,
+                          timeZone,
+                        )}
                       </Badge>
                     )}
                     {upNextTask.due === null ? null : (

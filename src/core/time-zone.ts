@@ -1,4 +1,8 @@
+import { formatClockRange, formatClockTime } from '@/core/clock-time';
+import { wallClockInZone } from '@/core/zoned-time';
+
 const UTC_ZONE_NAME = 'UTC';
+const HALF_DAY_MILLIS = 12 * 60 * 60 * 1000;
 
 const deviceTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -22,15 +26,26 @@ const timeZoneOffset = (timeZone: string, moment: Date): string => {
 const timeZoneLabel = (timeZone: string, moment: Date): string =>
   `${timeZone.replaceAll('_', ' ')} (${timeZoneOffset(timeZone, moment)})`;
 
+const clockTimeInZone = (moment: Date, timeZone: string): string =>
+  wallClockInZone(moment, timeZone).slice(11);
+
 const formatClockInZone = (moment: Date, timeZone: string): string =>
-  new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone,
-  }).format(moment);
+  formatClockTime(clockTimeInZone(moment, timeZone));
+
+const formatClockRangeInZone = (startsAt: Date, endsAt: Date, timeZone: string): string =>
+  endsAt.getTime() - startsAt.getTime() >= HALF_DAY_MILLIS
+    ? `${formatClockInZone(startsAt, timeZone)} – ${formatClockInZone(endsAt, timeZone)}`
+    : formatClockRange(clockTimeInZone(startsAt, timeZone), clockTimeInZone(endsAt, timeZone));
 
 const timeZonePlaceName = (timeZone: string): string =>
   (timeZone.split('/').at(-1) ?? timeZone).replaceAll('_', ' ');
 
-export { deviceTimeZone, formatClockInZone, timeZoneLabel, timeZoneNames, timeZonePlaceName };
+export {
+  clockTimeInZone,
+  deviceTimeZone,
+  formatClockInZone,
+  formatClockRangeInZone,
+  timeZoneLabel,
+  timeZoneNames,
+  timeZonePlaceName,
+};

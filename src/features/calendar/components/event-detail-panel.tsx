@@ -1,3 +1,4 @@
+import type AppError from '@/core/app-error';
 import {
   CalendarClock,
   CheckCircle2,
@@ -37,7 +38,6 @@ import {
 import type { TaskChoice } from '@/features/calendar/entities/task-choice';
 import {
   eventDurationMinutes,
-  formatClock,
   formatDurationMinutes,
   formatEventTimeRange,
 } from '@/features/calendar/entities/event-time';
@@ -56,6 +56,9 @@ type EventDetailPanelProps = {
   onFinishEvent: (eventId: string) => void;
   runningSourceIds: ReadonlySet<string>;
   taskGroups: readonly TaskGroupChoice[] | null;
+  groupsLoadError: AppError | null;
+  onReloadGroups: () => void;
+  taskErrorsByGroupId: Readonly<Record<string, AppError>>;
   taskChoicesByGroupId: Readonly<Record<string, readonly TaskChoice[]>>;
   onLoadGroupTasks: (groupId: string) => void;
   onStartTask: (taskId: string) => void;
@@ -76,10 +79,7 @@ const OtherZoneTimes = ({
     <Globe2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
     <span>
       <span className="font-mono text-foreground tabular-nums">
-        {formatClockInZone(calendarEvent.startsAt, eventTimeZone)} –{' '}
-        {calendarEvent.endsAt === null
-          ? 'now'
-          : formatClockInZone(calendarEvent.endsAt, eventTimeZone)}
+        {formatEventTimeRange(calendarEvent, eventTimeZone)}
       </span>{' '}
       in {timeZonePlaceName(eventTimeZone)}, which is{' '}
       <span className="font-mono text-foreground tabular-nums">
@@ -147,6 +147,9 @@ const PlannedEventPanel = ({
   onDeleteEvent,
   runningSourceIds,
   taskGroups,
+  groupsLoadError,
+  onReloadGroups,
+  taskErrorsByGroupId,
   taskChoicesByGroupId,
   onLoadGroupTasks,
   onStartTask,
@@ -204,6 +207,9 @@ const PlannedEventPanel = ({
             idPrefix={`${plannedFieldPrefix}-task`}
             linkedTask={linkedTask}
             taskGroups={taskGroups}
+            groupsLoadError={groupsLoadError}
+            onReloadGroups={onReloadGroups}
+            taskErrorsByGroupId={taskErrorsByGroupId}
             taskChoicesByGroupId={taskChoicesByGroupId}
             onLoadGroupTasks={onLoadGroupTasks}
           />
@@ -294,7 +300,7 @@ const RunningEventPanel = ({
         {calendarEvent.title}
       </h2>
       <p className="text-[13px] text-muted-foreground">
-        Started {formatClock(calendarEvent.startsAt, calendarTimeZone)} ·{' '}
+        Started {formatClockInZone(calendarEvent.startsAt, calendarTimeZone)} ·{' '}
         <span className="font-mono tabular-nums">
           {formatDurationMinutes(eventDurationMinutes(calendarEvent, now))}
         </span>{' '}
@@ -368,7 +374,7 @@ const TrackedEventPanel = ({
             <History aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <dd className="text-muted-foreground">
               Ends at your last check-in, {trimmedMinutes} minutes before you finished at{' '}
-              {formatClock(finishedAt, calendarTimeZone)}.
+              {formatClockInZone(finishedAt, calendarTimeZone)}.
             </dd>
           </div>
         ) : null}

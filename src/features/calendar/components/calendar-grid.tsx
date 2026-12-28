@@ -4,6 +4,7 @@ import { MoveRight } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import joinClassNames from '@/core/class-names';
+import CalendarDayBlocksSkeleton from '@/features/calendar/components/calendar-day-blocks-skeleton';
 import CalendarEventBlock from '@/features/calendar/components/calendar-event-block';
 import CalendarScrollArea from '@/features/calendar/components/calendar-scroll-area';
 import CalendarStackBlock from '@/features/calendar/components/calendar-stack-block';
@@ -16,7 +17,8 @@ import {
 import type { CalendarDay } from '@/features/calendar/entities/calendar-days';
 import { calendarDateTitle, partsInZone } from '@/core/zoned-time';
 import { MINUTES_PER_DAY, type EventPiece } from '@/features/calendar/entities/day-layout';
-import { formatClock, formatMinuteOfDay } from '@/features/calendar/entities/event-time';
+import { formatClockInZone } from '@/core/time-zone';
+import { formatHourLabel } from '@/features/calendar/entities/event-time';
 import type ScheduledMove from '@/features/calendar/entities/scheduled-move';
 
 const HOUR_HEIGHT = 56;
@@ -46,6 +48,7 @@ type DragGhost = {
 
 type CalendarGridProps = {
   gridDays: CalendarDay[];
+  isLoadingEvents: boolean;
   scheduledMoves: readonly ScheduledMove[];
   timeZone: string;
   now: Date;
@@ -68,6 +71,7 @@ const capturePointer = (pointerEvent: PointerEvent<HTMLElement>) => {
 
 const CalendarGrid = ({
   gridDays,
+  isLoadingEvents,
   scheduledMoves,
   timeZone,
   now,
@@ -85,7 +89,7 @@ const CalendarGrid = ({
   const isDayView = gridDays.length === 1;
   const wallClockMinute = (moment: Date): number => partsInZone(moment, timeZone).minuteOfDay;
   const calendarDateOf = (moment: Date): string => partsInZone(moment, timeZone).calendarDate;
-  const clockText = (moment: Date): string => formatClock(moment, timeZone);
+  const clockText = (moment: Date): string => formatClockInZone(moment, timeZone);
   const nowMinute = wallClockMinute(now);
   const gridColumnsStyle: CSSProperties = {
     gridTemplateColumns: `56px repeat(${gridDays.length}, minmax(0, 1fr))`,
@@ -288,6 +292,11 @@ const CalendarGrid = ({
     <CalendarScrollArea
       initialScrollTop={Math.max(0, (workingHoursStartMinute - 30) * MINUTE_HEIGHT)}
     >
+      {isLoadingEvents ? (
+        <span role="status" className="sr-only">
+          Loading events
+        </span>
+      ) : null}
       <div className={isDayView ? undefined : 'min-w-[760px]'}>
         <div
           className="sticky top-0 z-10 grid border-b border-border bg-background/95 backdrop-blur"
@@ -329,7 +338,7 @@ const CalendarGrid = ({
               <div key={hourMinute} className="relative" style={{ height: HOUR_HEIGHT }}>
                 {hourMinute === 0 ? null : (
                   <span className="absolute -top-2 right-2 font-mono text-[11px] text-muted-foreground tabular-nums">
-                    {formatMinuteOfDay(hourMinute)}
+                    {formatHourLabel(hourMinute)}
                   </span>
                 )}
               </div>
@@ -352,7 +361,10 @@ const CalendarGrid = ({
                 backgroundSize: `100% ${HOUR_HEIGHT}px`,
               }}
             >
-              {gridDay.layoutEntries.map((layoutEntry) =>
+              {isLoadingEvents ? (
+                <CalendarDayBlocksSkeleton dayIndex={dayIndex} hourHeight={HOUR_HEIGHT} />
+              ) : null}
+              {(isLoadingEvents ? [] : gridDay.layoutEntries).map((layoutEntry) =>
                 layoutEntry.kind === 'stack' ? (
                   <CalendarStackBlock
                     key={layoutEntry.id}

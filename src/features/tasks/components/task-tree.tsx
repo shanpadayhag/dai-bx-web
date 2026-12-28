@@ -1,23 +1,28 @@
+import joinClassNames from '@/core/class-names';
 import TaskEditorRow from '@/features/tasks/components/task-editor-row';
 import TaskRow, { type TaskRowCallbacks } from '@/features/tasks/components/task-row';
-import { formatEstimate } from '@/features/tasks/entities/estimate';
 import type Task from '@/features/tasks/entities/task';
 
 type TaskTreeProps = TaskRowCallbacks & {
   tasks: Task[];
-  editingTaskId: Task['id'] | null;
   addingSubtaskToId: Task['id'] | null;
-  onSaveTaskEdit: (taskId: string, enteredName: string, estimateText: string) => void;
   onAddSubtask: (enteredName: string, parentTaskId: string) => void;
   onCancelTaskEditor: () => void;
   depth?: number;
 };
 
+const DEEPEST_INDENTED_LEVEL = 4;
+
+const subtaskListClassName = (depth: number) =>
+  joinClassNames(
+    'grid grid-cols-[minmax(0,1fr)] gap-0.5',
+    depth <= DEEPEST_INDENTED_LEVEL &&
+      'relative pl-5 before:absolute before:inset-y-0 before:left-[21px] before:w-px before:bg-border sm:before:left-[25px]',
+  );
+
 const TaskTree = ({
   tasks,
-  editingTaskId,
   addingSubtaskToId,
-  onSaveTaskEdit,
   onAddSubtask,
   onCancelTaskEditor,
   depth = 0,
@@ -25,37 +30,18 @@ const TaskTree = ({
 }: TaskTreeProps) => (
   <ul
     aria-label={depth === 0 ? 'Tasks' : undefined}
-    className={
-      depth === 0
-        ? 'grid grid-cols-[minmax(0,1fr)] gap-0.5'
-        : 'ml-[21px] grid grid-cols-[minmax(0,1fr)] gap-0.5 border-l border-border pl-2 sm:ml-[41px]'
-    }
+    data-task-list={depth === 0 ? '' : undefined}
+    className={depth === 0 ? 'grid grid-cols-[minmax(0,1fr)] gap-0.5' : subtaskListClassName(depth)}
   >
     {tasks.map((task) => (
       <li key={task.id}>
-        {task.id === editingTaskId ? (
-          <TaskEditorRow
-            defaultName={task.name}
-            defaultEstimate={formatEstimate(task.estimateMinutes)}
-            isEstimateShown
-            placeholder="Task name"
-            submitLabel="Save"
-            onSubmitTask={(enteredName, estimateText) =>
-              onSaveTaskEdit(task.id, enteredName, estimateText)
-            }
-            onCancel={onCancelTaskEditor}
-          />
-        ) : (
-          <TaskRow task={task} {...taskRowCallbacks} />
-        )}
+        <TaskRow task={task} {...taskRowCallbacks} />
         {task.isOpen && (task.tasks.length > 0 || task.id === addingSubtaskToId) ? (
-          <div className="mt-0.5 grid gap-0.5">
+          <div className="mt-0.5 grid grid-cols-[minmax(0,1fr)] gap-0.5">
             {task.tasks.length > 0 ? (
               <TaskTree
                 tasks={task.tasks}
-                editingTaskId={editingTaskId}
                 addingSubtaskToId={addingSubtaskToId}
-                onSaveTaskEdit={onSaveTaskEdit}
                 onAddSubtask={onAddSubtask}
                 onCancelTaskEditor={onCancelTaskEditor}
                 depth={depth + 1}
@@ -63,9 +49,8 @@ const TaskTree = ({
               />
             ) : null}
             {task.id === addingSubtaskToId ? (
-              <div className="ml-[21px] border-l border-border pl-2 sm:ml-[41px]">
+              <div className={subtaskListClassName(depth + 1)}>
                 <TaskEditorRow
-                  isEstimateShown={false}
                   placeholder="New subtask"
                   submitLabel="Add"
                   onSubmitTask={(enteredName) => onAddSubtask(enteredName, task.id)}

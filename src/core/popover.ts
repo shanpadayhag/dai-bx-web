@@ -14,5 +14,12 @@ const hidePopover = (popoverId: string) => {
   }
 };
 
-export { showPopover };
+const OPEN_PANEL_SELECTOR = '[role="dialog"][popover], [role="menu"][popover]';
+
+const isPanelOpen = () =>
+  [...document.querySelectorAll(OPEN_PANEL_SELECTOR)].some((panelElement) =>
+    panelElement.matches(':popover-open'),
+  );
+
+export { isPanelOpen, showPopover };
 export default hidePopover;

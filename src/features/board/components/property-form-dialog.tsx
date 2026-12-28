@@ -192,10 +192,11 @@ const PropertyFormContent = ({
                 type="submit"
                 variant="secondary"
                 disabled={isOptionLimitReached || isAddingOption}
+                aria-busy={isAddingOption}
                 className="h-10"
               >
                 <Plus />
-                {isAddingOption ? 'Adding…' : 'Add option'}
+                Add option
               </Button>
             </form>
             <OptionColorMenu

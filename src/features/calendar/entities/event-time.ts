@@ -1,13 +1,22 @@
-import { formatClockInZone } from '@/core/time-zone';
+import { formatClockTime, padTwo, toClockParts } from '@/core/clock-time';
+import { formatClockInZone, formatClockRangeInZone } from '@/core/time-zone';
 import type CalendarEvent from '@/features/calendar/entities/calendar-event';
 
-const formatClock = (moment: Date, timeZone: string): string => formatClockInZone(moment, timeZone);
+const clockTimeOfMinute = (minuteOfDay: number): string =>
+  `${padTwo(Math.floor(minuteOfDay / 60) % 24)}:${padTwo(minuteOfDay % 60)}`;
 
 const formatMinuteOfDay = (minuteOfDay: number): string =>
-  `${String(Math.floor(minuteOfDay / 60) % 24).padStart(2, '0')}:${String(minuteOfDay % 60).padStart(2, '0')}`;
+  formatClockTime(clockTimeOfMinute(minuteOfDay));
+
+const formatHourLabel = (minuteOfDay: number): string => {
+  const { hour, meridiem } = toClockParts(clockTimeOfMinute(minuteOfDay));
+  return `${hour} ${meridiem}`;
+};
 
 const formatEventTimeRange = (calendarEvent: CalendarEvent, timeZone: string): string =>
-  `${formatClock(calendarEvent.startsAt, timeZone)} – ${calendarEvent.endsAt === null ? 'now' : formatClock(calendarEvent.endsAt, timeZone)}`;
+  calendarEvent.endsAt === null
+    ? `${formatClockInZone(calendarEvent.startsAt, timeZone)} – now`
+    : formatClockRangeInZone(calendarEvent.startsAt, calendarEvent.endsAt, timeZone);
 
 const formatDurationMinutes = (durationMinutes: number): string => {
   const wholeHours = Math.floor(durationMinutes / 60);
@@ -21,8 +30,9 @@ const eventDurationMinutes = (calendarEvent: CalendarEvent, now: Date): number =
 
 export {
   eventDurationMinutes,
-  formatClock,
+  clockTimeOfMinute,
   formatDurationMinutes,
   formatEventTimeRange,
+  formatHourLabel,
   formatMinuteOfDay,
 };

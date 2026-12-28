@@ -1,4 +1,6 @@
 import type { RepeatRule } from '@/core/repeat-rule';
+import { formatClockTime } from '@/core/clock-time';
+import { formatClockInZone } from '@/core/time-zone';
 import { calendarDateTitle, formatInZone } from '@/core/zoned-time';
 import type CardScheduleRecord from '@/features/board/entities/card-schedule-record';
 import type { ScheduleRunRecord } from '@/features/board/entities/card-schedule-record';
@@ -64,9 +66,6 @@ const scheduleRunFromRecord = (runRecord: ScheduleRunRecord): ScheduleRun => ({
   trackedMinutes: runRecord.trackedMinutes,
 });
 
-const formatClock = (moment: Date, timeZone: string): string =>
-  formatInZone(moment, timeZone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-
 const formatScheduleMoment = (moment: Date, now: Date, timeZone: string): string => {
   const millisAhead = moment.getTime() - now.getTime();
   const dayText = formatInZone(
@@ -76,7 +75,7 @@ const formatScheduleMoment = (moment: Date, now: Date, timeZone: string): string
       ? { weekday: 'short' }
       : { day: 'numeric', month: 'short' },
   );
-  return `${dayText} ${formatClock(moment, timeZone)}`;
+  return `${dayText} ${formatClockInZone(moment, timeZone)}`;
 };
 
 const formatScheduleDay = (moment: Date, timeZone: string): string =>
@@ -85,7 +84,8 @@ const formatScheduleDay = (moment: Date, timeZone: string): string =>
 const formatLocalStartDay = (localStart: string): string =>
   calendarDateTitle(localStart.slice(0, 10), { weekday: 'short', day: 'numeric', month: 'short' });
 
-const localStartClock = (localStart: string): string => localStart.slice(11, 16);
+const formatLocalStartClock = (localStart: string): string =>
+  formatClockTime(localStart.slice(11, 16));
 
 const formatMinutesLength = (lengthMinutes: number): string => {
   const hours = Math.floor(lengthMinutes / 60);
@@ -100,13 +100,12 @@ const formatTrackedMinutes = (trackedMinutes: number): string =>
 export type { CalendarBlock, CardScheduleKind, ScheduleRun, ScheduleRunTiming };
 export {
   cardScheduleFromRecord,
-  formatClock,
+  formatLocalStartClock,
   formatLocalStartDay,
   formatMinutesLength,
   formatScheduleDay,
   formatScheduleMoment,
   formatTrackedMinutes,
-  localStartClock,
   scheduleRunFromRecord,
 };
 export default CardSchedule;

@@ -16,7 +16,7 @@ const ActivityEntryList = ({ activityEntries, timeZone }: ActivityEntryListProps
       const activityDescription = describeActivity(activityEntry, timeZone);
       const entryLink = activityLink(activityEntry);
       return (
-        <li key={activityEntry.id} className="grid grid-cols-[44px_1fr] gap-3">
+        <li key={activityEntry.id} className="grid grid-cols-[60px_1fr] gap-3">
           <time
             dateTime={activityEntry.occurredAt.toISOString()}
             className="pt-px font-mono text-xs text-muted-foreground tabular-nums"

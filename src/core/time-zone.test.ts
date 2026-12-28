@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   formatClockInZone,
+  formatClockRangeInZone,
   timeZoneLabel,
   timeZoneNames,
   timeZonePlaceName,
@@ -40,11 +41,22 @@ describe('timeZoneNames', () => {
 });
 
 describe('formatClockInZone', () => {
-  test('shows the 24-hour wall-clock time in that zone', () => {
+  test('shows the 12-hour wall-clock time in that zone', () => {
     const tenUtc = new Date('2026-11-09T10:00:00Z');
-    expect(formatClockInZone(tenUtc, 'Asia/Manila')).toBe('18:00');
-    expect(formatClockInZone(tenUtc, 'Europe/London')).toBe('10:00');
-    expect(formatClockInZone(new Date('2026-11-09T16:30:00Z'), 'Asia/Manila')).toBe('00:30');
+    expect(formatClockInZone(tenUtc, 'Asia/Manila')).toBe('6:00 PM');
+    expect(formatClockInZone(tenUtc, 'Europe/London')).toBe('10:00 AM');
+    expect(formatClockInZone(new Date('2026-11-09T16:30:00Z'), 'Asia/Manila')).toBe('12:30 AM');
+  });
+});
+
+describe('formatClockRangeInZone', () => {
+  test('writes the shared half once, and both halves past twelve hours', () => {
+    const fourUtc = new Date('2026-11-09T04:00:00Z');
+    const rangeTo = (endsAt: string) =>
+      formatClockRangeInZone(fourUtc, new Date(endsAt), 'Asia/Manila');
+    expect(rangeTo('2026-11-09T06:30:00Z')).toBe('12:00 – 2:30 PM');
+    expect(rangeTo('2026-11-09T16:00:00Z')).toBe('12:00 PM – 12:00 AM');
+    expect(rangeTo('2026-11-10T06:30:00Z')).toBe('12:00 PM – 2:30 PM');
   });
 });
 

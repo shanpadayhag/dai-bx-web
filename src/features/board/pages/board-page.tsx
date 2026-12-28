@@ -14,14 +14,17 @@ import { useEffect, useMemo, useRef } from 'react';
 import Button from '@/core/components/atoms/button';
 import IconButton from '@/core/components/atoms/icon-button';
 import EmptyState from '@/core/components/molecules/empty-state';
+import LoadingStatus from '@/core/components/molecules/loading-status';
 import PageHeader from '@/core/components/molecules/page-header';
 import JUMP_HIGHLIGHT_MILLIS from '@/core/jump-highlight';
 import ArchivedCardsDialog, {
   archivedCardRowId,
 } from '@/features/board/components/archived-cards-dialog';
 import BoardColumn from '@/features/board/components/board-column';
+import BoardColumnsSkeleton from '@/features/board/components/board-columns-skeleton';
 import BoardColumnsSettings from '@/features/board/components/board-columns-settings';
 import BoardNameDialog from '@/features/board/components/board-name-dialog';
+import BoardPageSkeleton from '@/features/board/components/board-page-skeleton';
 import BoardSettingsDialog from '@/features/board/components/board-settings-dialog';
 import BoardSwitcher from '@/features/board/components/board-switcher';
 import CardDetailDialog from '@/features/board/components/card-detail-dialog';
@@ -120,32 +123,27 @@ const BoardPage = () => {
       namePlaceholder="Like Personal or Work"
       initialName=""
       submitLabel="Create board"
-      submittingLabel="Creating…"
       isSubmitting={states.submittingDialogId === NEW_BOARD_DIALOG_ID}
       onSubmit={(submitEvent) => void events.handleSubmitNewBoard(submitEvent)}
     />
   );
 
   if (states.boards === null) {
+    if (states.pageLoadError === null) return <BoardPageSkeleton />;
     return (
       <div className="grid gap-6">
-        {states.pageLoadError === null ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading your boards…
-          </p>
-        ) : (
-          <EmptyState
-            icon={<WifiOff />}
-            title={states.pageLoadError.title}
-            description={states.pageLoadError.description}
-            action={
-              <Button variant="secondary" onClick={() => void handleLoadPage()}>
-                <RotateCw />
-                Try again
-              </Button>
-            }
-          />
-        )}
+        <h1 className="sr-only">Board</h1>
+        <EmptyState
+          icon={<WifiOff />}
+          title={states.pageLoadError.title}
+          description={states.pageLoadError.description}
+          action={
+            <Button variant="secondary" onClick={() => void handleLoadPage()}>
+              <RotateCw />
+              Try again
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -161,12 +159,53 @@ const BoardPage = () => {
   }
 
   if (boardContents === null || shownBoard === null) {
+    const openingBoard = states.boards.find((board) => board.id === states.selectedBoardId);
+    if (openingBoard === undefined) return <BoardPageSkeleton />;
     return (
-      <div className="grid gap-6">
-        <PageHeader title="Board" />
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading the board…
-        </p>
+      <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] gap-6">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-1">
+            <h1 className="sr-only">Board</h1>
+            <BoardSwitcher
+              menuId={BOARD_SWITCHER_MENU_ID}
+              boards={states.boards}
+              currentBoard={openingBoard}
+              newBoardDialogId={NEW_BOARD_DIALOG_ID}
+              onSelectBoard={events.handleSelectBoard}
+            />
+            <IconButton label="Board settings" disabled>
+              <Settings2 />
+            </IconButton>
+            <Button variant="ghost" size="sm" disabled>
+              <Archive />
+              Archived
+            </Button>
+          </div>
+          <Button disabled>
+            <Plus />
+            New list
+          </Button>
+        </header>
+        {states.boardLoadError === null ? (
+          <LoadingStatus
+            label={`Loading ${openingBoard.name}`}
+            className="grid grid-cols-[minmax(0,1fr)]"
+          >
+            <BoardColumnsSkeleton />
+          </LoadingStatus>
+        ) : (
+          <EmptyState
+            icon={<WifiOff />}
+            title={states.boardLoadError.title}
+            description={states.boardLoadError.description}
+            action={
+              <Button variant="secondary" onClick={events.handleRetryBoard}>
+                <RotateCw />
+                Try again
+              </Button>
+            }
+          />
+        )}
         {newBoardDialog}
       </div>
     );
@@ -293,7 +332,6 @@ const BoardPage = () => {
         namePlaceholder="Like Backlog or Doing"
         initialName=""
         submitLabel="Add list"
-        submittingLabel="Adding…"
         isSubmitting={states.submittingDialogId === NEW_LIST_DIALOG_ID}
         onSubmit={(submitEvent) => void events.handleSubmitNewList(submitEvent)}
       />
@@ -340,6 +378,8 @@ const BoardPage = () => {
         deleteDialogId={DELETE_ARCHIVED_CARD_DIALOG_ID}
         boardName={board.name}
         archivedCards={states.archivedCardsPage?.cards ?? null}
+        loadError={states.archivedCardsLoadError}
+        onRetryLoad={events.handleOpenArchivedCards}
         highlightedCardId={states.highlightedArchivedCardId}
         hasOlderCards={states.archivedCardsPage?.hasOlderCards ?? false}
         calendarTimeZone={calendarTimeZone}
@@ -405,6 +445,8 @@ const BoardPage = () => {
         properties={properties}
         cardDetail={openCardDetail}
         areDetailsLoading={!isOpenCardDetailLoaded}
+        detailsLoadError={isOpenCardDetailLoaded ? null : states.cardLoadError}
+        onRetryDetails={events.handleRetryCard}
         moveCardDialogId={MOVE_CARD_DIALOG_ID}
         deleteCardDialogId={DELETE_CARD_DIALOG_ID}
         now={now}

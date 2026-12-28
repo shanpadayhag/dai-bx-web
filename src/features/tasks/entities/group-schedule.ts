@@ -1,4 +1,5 @@
 import type { RepeatRule } from '@/core/repeat-rule';
+import { formatClockInZone } from '@/core/time-zone';
 import { addCalendarDays, formatInZone, partsInZone } from '@/core/zoned-time';
 
 type GroupShows = {
@@ -26,8 +27,6 @@ type GroupSchedule = {
   timetable: GroupTimetable;
 };
 
-type GroupView = 'due' | 'all';
-
 const ALWAYS_DUE_TIMETABLE: GroupTimetable = {
   dueNow: true,
   dueUntil: null,
@@ -45,11 +44,7 @@ const describeNextShow = (nextShowsAt: string, now: Date, timeZone: string): str
   const nextShowMoment = new Date(nextShowsAt);
   const nextShowDate = partsInZone(nextShowMoment, timeZone).calendarDate;
   const todayDate = partsInZone(now, timeZone).calendarDate;
-  const shownTime = formatInZone(nextShowMoment, timeZone, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  });
+  const shownTime = formatClockInZone(nextShowMoment, timeZone);
   if (nextShowDate === todayDate) return `Today ${shownTime}`;
   if (nextShowDate === addCalendarDays(todayDate, 1)) return `Tomorrow ${shownTime}`;
   if (nextShowDate < addCalendarDays(todayDate, 7)) {
@@ -85,5 +80,5 @@ const nextTimetableChangeAt = (
   return futureChangeMillis.length === 0 ? null : new Date(Math.min(...futureChangeMillis));
 };
 
-export type { GroupSchedule, GroupShows, GroupTimetable, GroupUnchecks, GroupView };
+export type { GroupSchedule, GroupShows, GroupTimetable, GroupUnchecks };
 export { ALWAYS_DUE_TIMETABLE, describeGroupAvailability, hasShowRuleEnded, nextTimetableChangeAt };

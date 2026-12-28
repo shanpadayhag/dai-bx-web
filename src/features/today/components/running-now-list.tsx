@@ -1,14 +1,20 @@
 import { Check, Square, Timer } from 'lucide-react';
+import type AppError from '@/core/app-error';
 import Button from '@/core/components/atoms/button';
+import LoadFailed from '@/core/components/molecules/load-failed';
+import LoadingStatus from '@/core/components/molecules/loading-status';
 import { formatClockInZone } from '@/core/time-zone';
 import { calendarPath } from '@/features/calendar/entities/calendar-address';
 import { formatEstimate } from '@/features/tasks/entities/estimate';
+import RunningNowSkeleton from '@/features/today/components/running-now-skeleton';
 import { checkInDueAt } from '@/features/tracking/entities/check-in';
 import RunningItem, { formatElapsed } from '@/features/tracking/entities/running-item';
 import type TimeTrackingSettings from '@/features/tracking/entities/time-tracking-settings';
 
 type RunningNowListProps = {
-  runningItems: readonly RunningItem[];
+  runningItems: readonly RunningItem[] | null;
+  loadError: AppError | null;
+  onRetry: () => void;
   timeTrackingSettings: TimeTrackingSettings | null;
   now: Date;
   timeZone: string;
@@ -31,6 +37,8 @@ const nextCheckInText = (
 
 const RunningNowList = ({
   runningItems,
+  loadError,
+  onRetry,
   timeTrackingSettings,
   now,
   timeZone,
@@ -38,6 +46,20 @@ const RunningNowList = ({
   onCheckIn,
   onFinish,
 }: RunningNowListProps) => {
+  if (runningItems === null) {
+    return loadError === null ? (
+      <LoadingStatus label="Loading what’s running">
+        <RunningNowSkeleton />
+      </LoadingStatus>
+    ) : (
+      <section
+        aria-label="Running now"
+        className="rounded-2xl border border-dashed border-border-strong bg-background p-5"
+      >
+        <LoadFailed loadError={loadError} onRetry={onRetry} />
+      </section>
+    );
+  }
   if (runningItems.length === 0) {
     return (
       <section

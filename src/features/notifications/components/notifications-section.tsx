@@ -1,11 +1,15 @@
 'use client';
 
-import { Lock, RotateCw } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useEffect } from 'react';
 import Badge from '@/core/components/atoms/badge';
+import { formatClockRange } from '@/core/clock-time';
 import Button from '@/core/components/atoms/button';
 import Switch from '@/core/components/atoms/switch';
+import LoadFailed from '@/core/components/molecules/load-failed';
+import LoadingStatus from '@/core/components/molecules/loading-status';
 import HomeScreenSteps from '@/features/notifications/components/home-screen-steps';
+import NotificationSettingsSkeleton from '@/features/notifications/components/notification-settings-skeleton';
 import RemoveDeviceDialog from '@/features/notifications/components/remove-device-dialog';
 import ThisDeviceBadge from '@/features/notifications/components/this-device-badge';
 import describeDeviceReach from '@/features/notifications/entities/device-reach';
@@ -17,6 +21,7 @@ import useNotificationEvents from '@/features/notifications/events/use-notificat
 import useNotificationStates from '@/features/notifications/states/use-notification-states';
 import SettingRow from '@/features/settings/components/setting-row';
 import SettingsSection from '@/features/settings/components/settings-section';
+import settingsSectionTexts from '@/features/settings/components/settings-section-texts';
 
 export const NOTIFICATIONS_SECTION_ID = 'notifications';
 
@@ -72,28 +77,15 @@ const NotificationsSection = ({
     void handleLoad();
   }, [handleLoad]);
 
-  const sectionDescription =
-    'Reach you when DaiBX isn’t open: check-ins, schedule runs and blocks starting.';
-
   if (notificationSettings === null || thisDeviceFacts === null) {
     return (
-      <SettingsSection
-        id={NOTIFICATIONS_SECTION_ID}
-        title="Notifications"
-        description={sectionDescription}
-      >
+      <SettingsSection id={NOTIFICATIONS_SECTION_ID} {...settingsSectionTexts.notifications}>
         {states.loadError === null ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading notifications…
-          </p>
+          <LoadingStatus label="Loading notifications" className="grid gap-5">
+            <NotificationSettingsSkeleton />
+          </LoadingStatus>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">{states.loadError.description}</p>
-            <Button variant="secondary" size="sm" onClick={() => void handleLoad()}>
-              <RotateCw />
-              Try again
-            </Button>
-          </div>
+          <LoadFailed loadError={states.loadError} onRetry={() => void handleLoad()} />
         )}
       </SettingsSection>
     );
@@ -128,17 +120,18 @@ const NotificationsSection = ({
         </Button>
       </div>
     ) : status === 'off' ? (
-      <Button size="sm" disabled={busyAction !== null} onClick={events.handleTurnOn}>
+      <Button
+        size="sm"
+        disabled={busyAction !== null}
+        aria-busy={busyAction === 'turn-on'}
+        onClick={events.handleTurnOn}
+      >
         {busyAction === 'turn-on' ? 'Turning on…' : 'Turn on'}
       </Button>
     ) : null;
 
   return (
-    <SettingsSection
-      id={NOTIFICATIONS_SECTION_ID}
-      title="Notifications"
-      description={sectionDescription}
-    >
+    <SettingsSection id={NOTIFICATIONS_SECTION_ID} {...settingsSectionTexts.notifications}>
       <SettingRow
         title={
           <>
@@ -166,7 +159,7 @@ const NotificationsSection = ({
       ))}
       <SettingRow
         title="Quiet outside working hours"
-        description={`Nothing arrives outside ${workingHoursStart}–${workingHoursEnd}, except check-ins for work you started then.`}
+        description={`Nothing arrives outside ${formatClockRange(workingHoursStart, workingHoursEnd)}, except check-ins for work you started then.`}
         control={
           <Switch
             isOn={notificationSettings.quietOutsideWorkingHours}

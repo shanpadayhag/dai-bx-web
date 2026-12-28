@@ -1,5 +1,6 @@
 'use client';
 
+import DateField from '@/core/components/molecules/date-field';
 import { useEffect, useRef, useState } from 'react';
 import joinClassNames from '@/core/class-names';
 import Button from '@/core/components/atoms/button';
@@ -184,14 +185,15 @@ const CustomRepeatDialog = ({
             <label htmlFor={`${idPrefix}-ends-on`} className="w-12 cursor-pointer">
               On
             </label>
-            <Input
-              type="date"
-              aria-label="Ends on"
-              value={customDraft.endDate}
-              disabled={customDraft.endMode !== 'onDate'}
-              onChange={(changeEvent) => updateDraft({ endDate: changeEvent.currentTarget.value })}
-              className="h-9 flex-1 tabular-nums disabled:opacity-50"
-            />
+            <div className="min-w-0 flex-1">
+              <DateField
+                id={`${idPrefix}-ends-date`}
+                label="Ends on"
+                value={customDraft.endDate}
+                isDisabled={customDraft.endMode !== 'onDate'}
+                onCommit={(endDate) => updateDraft({ endDate })}
+              />
+            </div>
           </div>
           <div className={radioRowClassName}>
             <input

@@ -141,7 +141,11 @@ const ImportGroupDialog = ({
           <Button variant="ghost" popoverTarget={id} popoverTargetAction="hide">
             Cancel
           </Button>
-          <Button type="submit" disabled={importPreview === null || isSubmitting}>
+          <Button
+            type="submit"
+            disabled={importPreview === null || isSubmitting}
+            aria-busy={isSubmitting}
+          >
             Import group
           </Button>
         </div>

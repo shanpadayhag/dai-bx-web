@@ -1,13 +1,11 @@
+import { formatClockRange } from '@/core/clock-time';
+import { clockTimeInZone, formatClockInZone } from '@/core/time-zone';
 import { Layers } from 'lucide-react';
 import joinClassNames from '@/core/class-names';
 import EventKindDot from '@/features/calendar/components/event-kind-dot';
 import { isEventRunning } from '@/features/calendar/entities/calendar-event';
 import type { DayLayoutEntry } from '@/features/calendar/entities/day-layout';
-import {
-  formatClock,
-  formatEventTimeRange,
-  formatMinuteOfDay,
-} from '@/features/calendar/entities/event-time';
+import { formatEventTimeRange, clockTimeOfMinute } from '@/features/calendar/entities/event-time';
 
 type StackEntry = Extract<DayLayoutEntry, { kind: 'stack' }>;
 
@@ -38,8 +36,13 @@ const CalendarStackBlock = ({
   const endsNow = stackEntry.pieces.some(
     (piece) => isEventRunning(piece.event) && piece.endMinute === stackEntry.endMinute,
   );
-  const stackStartLabel = formatClock(stackEntry.pieces[0]?.event.startsAt ?? new Date(), timeZone);
-  const stackRangeLabel = `${stackStartLabel} – ${endsNow ? 'now' : formatMinuteOfDay(stackEntry.endMinute)}`;
+  const stackStartsAt = stackEntry.pieces[0]?.event.startsAt ?? new Date();
+  const stackRangeLabel = endsNow
+    ? `${formatClockInZone(stackStartsAt, timeZone)} – now`
+    : formatClockRange(
+        clockTimeInZone(stackStartsAt, timeZone),
+        clockTimeOfMinute(stackEntry.endMinute),
+      );
 
   return (
     <>

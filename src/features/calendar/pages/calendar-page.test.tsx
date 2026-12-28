@@ -1,10 +1,12 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { pickDate, pickTime } from '@/test-support/pick-values';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Category } from '@/core/category';
 import type { RepeatRule } from '@/core/repeat-rule';
+import { REDUCED_MOTION_QUERY } from '@/core/use-media-query';
 import type CalendarEventRecord from '@/features/calendar/entities/calendar-event-record';
 import CalendarPage from '@/features/calendar/pages/calendar-page';
 import type TaskRecord from '@/features/tasks/entities/task-record';
@@ -13,6 +15,8 @@ import TrackingProvider from '@/features/tracking/components/tracking-provider';
 import type RunningItemRecord from '@/features/tracking/entities/running-item-record';
 import type TimeTrackingSettings from '@/features/tracking/entities/time-tracking-settings';
 import startBackendServer from '@/test-support/backend-server';
+import holdAnswers from '@/test-support/hold-answers';
+import serverProblem from '@/test-support/server-problem';
 import renderWithToaster from '@/test-support/render-with-toaster';
 
 const routerReplace = vi.hoisted(() => vi.fn());
@@ -345,18 +349,22 @@ afterEach(() => {
 const renderCalendar = async () => {
   const user = userEvent.setup();
   renderWithToaster(<CalendarPage />);
-  await screen.findByRole('heading', { level: 1 });
+  await screen.findByRole('button', { name: 'Plan' });
   return user;
 };
 
 const eventButton = (eventTitle: string) =>
   screen.getByRole('button', { name: new RegExp(`^${eventTitle} `) });
 
-const setDateTime = (container: HTMLElement, fieldLabel: string, day: string, time: string) => {
-  fireEvent.change(within(container).getByLabelText(fieldLabel), { target: { value: day } });
-  fireEvent.change(within(container).getByLabelText(`${fieldLabel} time`), {
-    target: { value: time },
-  });
+const setDateTime = async (
+  user: UserEvent,
+  container: HTMLElement,
+  fieldLabel: string,
+  day: string,
+  time: string,
+) => {
+  await pickDate(user, within(container).getByLabelText(fieldLabel), day);
+  await pickTime(user, within(container).getByLabelText(new RegExp(`^${fieldLabel} time, `)), time);
 };
 
 test("shows the week's events, with three overlapping ones as one stack", async () => {
@@ -368,10 +376,35 @@ test("shows the week's events, with three overlapping ones as one stack", async 
   ]);
   expect(eventButton('Gym')).toBeInTheDocument();
   expect(eventButton('Plan the release')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '3 events, 10:00 – 11:30' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '3 events, 10:00 – 11:30 AM' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^Read chapter one / })).not.toBeInTheDocument();
-  expect(screen.getByLabelText('Now, 18:02')).toBeInTheDocument();
+  expect(screen.getByLabelText('Now, 6:02 PM')).toBeInTheDocument();
 });
+
+test.each([
+  ['glides', false, 'smooth'],
+  ['jumps, with reduced motion on,', true, 'auto'],
+] as const)(
+  'on a phone, opening an event %s to its details',
+  async (_, isMotionReduced, behavior) => {
+    const scrollIntoView = vi.fn();
+    vi.stubGlobal('matchMedia', (mediaQuery: string) => ({
+      matches: isMotionReduced && mediaQuery === REDUCED_MOTION_QUERY,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const user = await renderCalendar();
+      await user.click(eventButton('Gym'));
+
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior, block: 'start' });
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 test('an event across midnight shows on both days', async () => {
   await renderCalendar();
@@ -446,8 +479,8 @@ test('New event adds a planned event to the calendar', async () => {
   const newEventDialog = screen.getByRole('dialog', { name: 'New event' });
   await user.type(within(newEventDialog).getByLabelText('Title'), '  Swim  ');
   await user.click(within(newEventDialog).getByRole('radio', { name: 'Focus' }));
-  setDateTime(newEventDialog, 'Starts', '2026-11-06', '07:00');
-  setDateTime(newEventDialog, 'Ends', '2026-11-06', '08:00');
+  await setDateTime(user, newEventDialog, 'Starts', '2026-11-06', '07:00');
+  await setDateTime(user, newEventDialog, 'Ends', '2026-11-06', '08:00');
   await user.click(within(newEventDialog).getByRole('button', { name: 'Add event' }));
 
   expect(await screen.findByRole('button', { name: /^Swim / })).toBeInTheDocument();
@@ -465,8 +498,8 @@ test('a too-short new event is refused before it is sent', async () => {
   await user.click(screen.getByRole('button', { name: 'New event' }));
   const newEventDialog = screen.getByRole('dialog', { name: 'New event' });
   await user.type(within(newEventDialog).getByLabelText('Title'), 'Swim');
-  setDateTime(newEventDialog, 'Starts', '2026-11-06', '07:00');
-  setDateTime(newEventDialog, 'Ends', '2026-11-06', '07:10');
+  await setDateTime(user, newEventDialog, 'Starts', '2026-11-06', '07:00');
+  await setDateTime(user, newEventDialog, 'Ends', '2026-11-06', '07:00');
   await user.click(within(newEventDialog).getByRole('button', { name: 'Add event' }));
 
   expect(await screen.findByText('Too Short')).toBeInTheDocument();
@@ -481,7 +514,7 @@ test('a planned event is edited and saved from the aside', async () => {
   const titleInput = within(plannedPanel).getByLabelText('Title');
   await user.clear(titleInput);
   await user.type(titleInput, 'Gym, legs');
-  setDateTime(plannedPanel, 'Ends', '2026-11-05', '20:30');
+  await setDateTime(user, plannedPanel, 'Ends', '2026-11-05', '20:30');
   await user.click(within(plannedPanel).getByRole('button', { name: 'Save' }));
 
   expect(await screen.findByRole('button', { name: /^Gym, legs / })).toBeInTheDocument();
@@ -534,7 +567,7 @@ test("a tracked event's times are edited", async () => {
   await user.click(eventButton('Write the changelog'));
   const trackedPanel = screen.getByRole('region', { name: 'Tracked event' });
   await user.click(within(trackedPanel).getByText('Edit times'));
-  setDateTime(trackedPanel, 'Ended', '2026-11-05', '15:00');
+  await setDateTime(user, trackedPanel, 'Ended', '2026-11-05', '15:00');
   await user.click(within(trackedPanel).getByRole('button', { name: 'Save times' }));
 
   await waitFor(() =>
@@ -543,7 +576,7 @@ test("a tracked event's times are edited", async () => {
     ).toMatchObject({ startsAt: at(5, 14), endsAt: at(5, 15) }),
   );
   expect(
-    await screen.findByRole('button', { name: /^Write the changelog 14:00 – 15:00/ }),
+    await screen.findByRole('button', { name: /^Write the changelog 2:00 – 3:00 PM/ }),
   ).toBeInTheDocument();
 });
 
@@ -586,9 +619,9 @@ test('a tracked event is deleted from the aside after confirming', async () => {
 test('the stack opens a list where each event can be picked', async () => {
   const user = await renderCalendar();
 
-  await user.click(screen.getByRole('button', { name: '3 events, 10:00 – 11:30' }));
+  await user.click(screen.getByRole('button', { name: '3 events, 10:00 – 11:30 AM' }));
   await user.click(
-    within(screen.getByRole('dialog', { name: '3 events from 10:00 – 11:30' })).getByRole(
+    within(screen.getByRole('dialog', { name: '3 events from 10:00 – 11:30 AM' })).getByRole(
       'button',
       { name: /Read chapter two/ },
     ),
@@ -609,12 +642,12 @@ const openMorningRun = async (user: ReturnType<typeof userEvent.setup>) => {
 test('a weekly event shows on every week with its repeat mark', async () => {
   const user = await renderCalendar();
 
-  expect(screen.getByRole('button', { name: 'Morning run 07:00 – 08:00, repeats' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Morning run 7:00 – 8:00 AM, repeats' })).toBeVisible();
 
   await user.click(screen.getByRole('button', { name: 'Next week' }));
 
   expect(
-    await screen.findByRole('button', { name: 'Morning run 07:00 – 08:00, repeats' }),
+    await screen.findByRole('button', { name: 'Morning run 7:00 – 8:00 AM, repeats' }),
   ).toBeVisible();
   expect(receivedRanges.at(-1)).toMatchObject({ start: '2026-11-09', days: '7' });
 });
@@ -687,8 +720,8 @@ test('a time change to "This event" stays put after a reload', async () => {
   const user = await renderCalendar();
 
   const plannedPanel = await openMorningRun(user);
-  setDateTime(plannedPanel, 'Starts', '2026-11-03', '09:00');
-  setDateTime(plannedPanel, 'Ends', '2026-11-03', '10:00');
+  await setDateTime(user, plannedPanel, 'Starts', '2026-11-03', '09:00');
+  await setDateTime(user, plannedPanel, 'Ends', '2026-11-03', '10:00');
   await user.click(within(plannedPanel).getByRole('button', { name: 'Save' }));
   await user.click(
     within(screen.getByRole('dialog', { name: 'Change repeating event' })).getByRole('button', {
@@ -697,12 +730,12 @@ test('a time change to "This event" stays put after a reload', async () => {
   );
 
   expect(
-    await screen.findByRole('button', { name: 'Morning run 09:00 – 10:00, repeats' }),
+    await screen.findByRole('button', { name: 'Morning run 9:00 – 10:00 AM, repeats' }),
   ).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Next week' }));
   await user.click(await screen.findByRole('button', { name: 'Previous week' }));
   expect(
-    await screen.findByRole('button', { name: 'Morning run 09:00 – 10:00, repeats' }),
+    await screen.findByRole('button', { name: 'Morning run 9:00 – 10:00 AM, repeats' }),
   ).toBeInTheDocument();
   expect(receivedOccurrenceWrites[0]?.body).toMatchObject({ scope: 'this' });
 });
@@ -755,10 +788,9 @@ test('a repeating change the server refuses rolls back and says why', async () =
 test("a card's scheduled move shows at its time and opens the card", async () => {
   await renderCalendar();
 
-  expect(screen.getByRole('link', { name: /18:00: Weekly review moves to To Do/ })).toHaveAttribute(
-    'href',
-    '/board?board=board-1&card=card-1',
-  );
+  expect(
+    screen.getByRole('link', { name: /6:00 PM: Weekly review moves to To Do/ }),
+  ).toHaveAttribute('href', '/board?board=board-1&card=card-1');
 });
 
 test('a new repeating event sends its rule and shows its occurrences', async () => {
@@ -767,8 +799,8 @@ test('a new repeating event sends its rule and shows its occurrences', async () 
   await user.click(screen.getByRole('button', { name: 'New event' }));
   const newEventDialog = screen.getByRole('dialog', { name: 'New event' });
   await user.type(within(newEventDialog).getByLabelText('Title'), 'Swim');
-  setDateTime(newEventDialog, 'Starts', '2026-11-06', '07:00');
-  setDateTime(newEventDialog, 'Ends', '2026-11-06', '08:00');
+  await setDateTime(user, newEventDialog, 'Starts', '2026-11-06', '07:00');
+  await setDateTime(user, newEventDialog, 'Ends', '2026-11-06', '08:00');
   await user.selectOptions(within(newEventDialog).getByLabelText('Repeat'), 'weekly');
   await user.click(within(newEventDialog).getByRole('button', { name: 'Add event' }));
 
@@ -791,8 +823,8 @@ test('the calendar shows its days and times in the zone set in Settings', async 
   await renderCalendar();
 
   expect(receivedRanges).toEqual([{ start: '2026-11-02', days: '7', timeZone: 'Asia/Manila' }]);
-  expect(screen.getByRole('button', { name: /^Gym 11:00 – 12:00/ })).toBeInTheDocument();
-  expect(screen.getByLabelText('Now, 10:02')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Gym 11:00 AM – 12:00 PM/ })).toBeInTheDocument();
+  expect(screen.getByLabelText('Now, 10:02 AM')).toBeInTheDocument();
 });
 
 test('a planned event links to an open top-level task and shows it with Start', async () => {
@@ -878,7 +910,7 @@ test('Start on a linked block starts tracking the task and the block stays', asy
       <CalendarPage />
     </TrackingProvider>,
   );
-  await screen.findByRole('heading', { level: 1 });
+  await screen.findByRole('button', { name: 'Plan' });
 
   await user.click(eventButton('Gym'));
   const plannedPanel = screen.getByRole('region', { name: 'Planned event' });
@@ -1075,4 +1107,133 @@ test('a plan with no group picked is refused before anything is sent', async () 
 
   expect(await screen.findByText('Pick a group')).toBeInTheDocument();
   expect(proposalBodies).toEqual([]);
+});
+
+test('another week shows its dates and that its events are loading, then them', async () => {
+  const user = await renderCalendar();
+  const { answersReleased, releaseAnswers } = holdAnswers();
+  backendServer.use(
+    http.get('/backend/calendar/events', async () => {
+      await answersReleased;
+      return HttpResponse.json({ events: [], moves: [] });
+    }),
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Next week' }));
+
+  expect(screen.getByRole('heading', { level: 1, name: 'November 9 – 15' })).toBeVisible();
+  expect(screen.getByText('Loading events')).toBeInTheDocument();
+
+  releaseAnswers();
+
+  await waitFor(() => expect(screen.queryByText('Loading events')).toBeNull());
+});
+
+test('another week that fails to load says so and loads on Try again', async () => {
+  const user = await renderCalendar();
+  backendServer.use(http.get('/backend/calendar/events', serverProblem, { once: true }));
+
+  await user.click(screen.getByRole('button', { name: 'Next week' }));
+  const failedMessage = await screen.findByRole('alert');
+  expect(screen.queryByText('Loading events')).toBeNull();
+  await user.click(within(failedMessage).getByRole('button', { name: 'Try again' }));
+
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  expect(screen.getByText('Mon')).toBeInTheDocument();
+});
+
+test('the first plan shows its panel loading, and planning again keeps the old plan on screen', async () => {
+  answerPlans();
+  const user = await renderCalendar();
+  const heldPlan = holdAnswers();
+  backendServer.use(
+    http.post(
+      '/backend/plans/proposal',
+      async () => {
+        await heldPlan.answersReleased;
+        return undefined;
+      },
+      { once: true },
+    ),
+  );
+  const planDialog = await makePlan(user, 'Today');
+  await user.click(within(planDialog).getByRole('button', { name: 'Make plan', hidden: true }));
+
+  const planPanel = await screen.findByRole('region', { name: 'Plan' });
+  expect(within(planPanel).getByRole('status')).toHaveTextContent('Finding times for your plan');
+  heldPlan.releaseAnswers();
+  await screen.findByRole('button', { name: 'Reject Answer email' });
+
+  const heldReplan = holdAnswers();
+  backendServer.use(
+    http.post(
+      '/backend/plans/proposal',
+      async () => {
+        await heldReplan.answersReleased;
+        return undefined;
+      },
+      { once: true },
+    ),
+  );
+  await user.click(screen.getByRole('button', { name: 'Reject Answer email' }));
+  expect(screen.getByRole('button', { name: 'Accept Write the report' })).toBeInTheDocument();
+  heldReplan.releaseAnswers();
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Accept Write the report' })).toBeEnabled(),
+  );
+});
+
+test('Plan’s groups that fail to load say so and load on Try again', async () => {
+  const user = await renderCalendar();
+  backendServer.use(http.get('/backend/task-groups', serverProblem, { once: true }));
+
+  await user.click(screen.getByRole('button', { name: 'Plan' }));
+  const planDialog = screen.getByRole('dialog', { name: 'Make a plan', hidden: true });
+  await user.click(
+    await within(planDialog).findByRole('button', { name: 'Try again', hidden: true }),
+  );
+
+  expect(
+    await within(planDialog).findByRole('checkbox', { name: 'Work', hidden: true }),
+  ).toBeInTheDocument();
+});
+
+test('saving an event while its task choices load keeps the task it had', async () => {
+  serverEvents = serverEvents.map((calendarEvent) =>
+    calendarEvent.id === 'event-gym'
+      ? { ...calendarEvent, task: linkedTaskOf('task-report') }
+      : calendarEvent,
+  );
+  const user = await renderCalendar();
+  const heldTasks = holdAnswers();
+  backendServer.use(
+    http.get('/backend/task-groups/:groupId/tasks', async () => {
+      await heldTasks.answersReleased;
+      return undefined;
+    }),
+  );
+
+  await user.click(eventButton('Gym'));
+  const plannedPanel = screen.getByRole('region', { name: 'Planned event' });
+  expect(await within(plannedPanel).findByText('Loading tasks')).toBeInTheDocument();
+  await user.click(within(plannedPanel).getByRole('button', { name: 'Save' }));
+
+  await waitFor(() => expect(receivedEventPatches.at(-1)).toMatchObject({ title: 'Gym' }));
+  expect(receivedEventPatches.at(-1)).not.toHaveProperty('taskId');
+  heldTasks.releaseAnswers();
+});
+
+test('an event’s tasks that fail to load say so and load on Try again', async () => {
+  const user = await renderCalendar();
+  backendServer.use(http.get('/backend/task-groups/:groupId/tasks', serverProblem, { once: true }));
+
+  await user.click(eventButton('Gym'));
+  const plannedPanel = screen.getByRole('region', { name: 'Planned event' });
+  await user.selectOptions(
+    await within(plannedPanel).findByRole('combobox', { name: 'Task group' }),
+    'group-work',
+  );
+  await user.click(await within(plannedPanel).findByRole('button', { name: 'Try again' }));
+
+  expect(await within(plannedPanel).findByRole('combobox', { name: 'Task' })).toBeInTheDocument();
 });

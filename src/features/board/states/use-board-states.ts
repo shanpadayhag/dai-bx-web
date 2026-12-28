@@ -14,6 +14,7 @@ import type CardTriggers from '@/features/board/entities/card-triggers';
 const useBoardStates = () => {
   const [boards, setBoards] = useState<readonly Board[] | null>(null);
   const [pageLoadError, setPageLoadError] = useState<AppError | null>(null);
+  const [boardLoadError, setBoardLoadError] = useState<AppError | null>(null);
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null);
   const [optimisticBoard, setOptimisticBoard] = useState<OptimisticBoard | null>(null);
   const [submittingDialogId, setSubmittingDialogId] = useState<string | null>(null);
@@ -24,6 +25,8 @@ const useBoardStates = () => {
   const [deleteTargetPropertyId, setDeleteTargetPropertyId] = useState<string | null>(null);
   const [deleteTargetOptionId, setDeleteTargetOptionId] = useState<string | null>(null);
   const [openCardId, setOpenCardId] = useState<string | null>(null);
+  const [cardLoadError, setCardLoadError] = useState<AppError | null>(null);
+  const [archivedCardsLoadError, setArchivedCardsLoadError] = useState<AppError | null>(null);
   const [openCardDetail, setOpenCardDetail] = useState<CardDetailRecord | null>(null);
   const [pendingCardRename, setPendingCardRename] = useState<PendingCardRename | null>(null);
   const [cardRenameCancelCount, setCardRenameCancelCount] = useState(0);
@@ -46,6 +49,8 @@ const useBoardStates = () => {
     setBoards,
     pageLoadError,
     setPageLoadError,
+    boardLoadError,
+    setBoardLoadError,
     selectedBoardId,
     setSelectedBoardId,
     optimisticBoard,
@@ -66,6 +71,10 @@ const useBoardStates = () => {
     setDeleteTargetOptionId,
     openCardId,
     setOpenCardId,
+    cardLoadError,
+    setCardLoadError,
+    archivedCardsLoadError,
+    setArchivedCardsLoadError,
     openCardDetail,
     setOpenCardDetail,
     pendingCardRename,

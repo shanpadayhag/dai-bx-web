@@ -41,6 +41,7 @@ const DeleteCategoryDialog = ({
         <Button
           variant="danger"
           disabled={isSubmitting || categoryName === null}
+          aria-busy={isSubmitting}
           onClick={onConfirm}
         >
           Delete category

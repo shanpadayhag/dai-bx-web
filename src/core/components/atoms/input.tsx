@@ -1,8 +1,9 @@
-import type { InputHTMLAttributes } from 'react';
+import type { InputHTMLAttributes, Ref } from 'react';
 import joinClassNames from '@/core/class-names';
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & {
   isFullWidth?: boolean;
+  ref?: Ref<HTMLInputElement>;
 };
 
 const Input = ({ className, isFullWidth = true, ...inputProps }: InputProps) => (

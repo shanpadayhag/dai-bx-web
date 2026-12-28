@@ -41,7 +41,7 @@ afterEach(() => {
 
 const renderSignedInSidebar = () =>
   renderWithToaster(
-    <SessionGate>
+    <SessionGate openingScreen={null}>
       <SidebarAccount />
     </SessionGate>,
   );

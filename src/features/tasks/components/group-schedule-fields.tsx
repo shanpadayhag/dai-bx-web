@@ -1,7 +1,8 @@
 'use client';
 
+import TimeField from '@/core/components/molecules/time-field';
+import { hourAfter } from '@/core/clock-time';
 import { useState } from 'react';
-import Input from '@/core/components/atoms/input';
 import Field from '@/core/components/molecules/field';
 import RepeatPicker from '@/core/components/organisms/repeat-picker';
 import type { RepeatRule } from '@/core/repeat-rule';
@@ -28,6 +29,7 @@ const GroupScheduleFields = ({
   const [chosenUncheckRule, setChosenUncheckRule] = useState<RepeatRule | null>(
     initialUnchecks?.repeat ?? null,
   );
+  const [windowStart, setWindowStart] = useState(initialShows?.windowStart ?? '');
 
   return (
     <div className="grid gap-4">
@@ -47,24 +49,24 @@ const GroupScheduleFields = ({
           <fieldset className="grid gap-1.5">
             <legend className="mb-1.5 text-[13px] font-medium text-foreground">Between</legend>
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-              <Input
+              <TimeField
                 id={`${idPrefix}-window-start`}
                 name="windowStart"
-                type="time"
-                step={300}
-                aria-label="Shows from"
-                defaultValue={initialShows?.windowStart ?? ''}
-                className="tabular-nums"
+                label="Shows from"
+                value={initialShows?.windowStart ?? ''}
+                emptyText="Any time"
+                isClearable
+                onCommit={setWindowStart}
               />
               <span className="text-sm text-muted-foreground">to</span>
-              <Input
+              <TimeField
                 id={`${idPrefix}-window-end`}
                 name="windowEnd"
-                type="time"
-                step={300}
-                aria-label="Shows until"
-                defaultValue={initialShows?.windowEnd ?? ''}
-                className="tabular-nums"
+                label="Shows until"
+                value={initialShows?.windowEnd ?? ''}
+                suggestedTime={hourAfter(windowStart)}
+                emptyText="Any time"
+                isClearable
               />
             </div>
             <p className="text-xs text-muted-foreground">
@@ -91,13 +93,11 @@ const GroupScheduleFields = ({
             htmlFor={`${idPrefix}-uncheck-time`}
             hint="Every task in the group shows unticked again from this time."
           >
-            <Input
+            <TimeField
               id={`${idPrefix}-uncheck-time`}
               name="uncheckTime"
-              type="time"
-              step={300}
-              defaultValue={initialUnchecks?.time ?? DEFAULT_UNCHECK_TIME}
-              className="w-32 tabular-nums"
+              label="Uncheck time"
+              value={initialUnchecks?.time ?? DEFAULT_UNCHECK_TIME}
             />
           </Field>
         )}

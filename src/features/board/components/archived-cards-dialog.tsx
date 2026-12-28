@@ -1,8 +1,12 @@
 import { Archive, ArchiveRestore, Trash2, X } from 'lucide-react';
+import type AppError from '@/core/app-error';
 import Button from '@/core/components/atoms/button';
 import IconButton from '@/core/components/atoms/icon-button';
+import LoadFailed from '@/core/components/molecules/load-failed';
+import LoadingStatus from '@/core/components/molecules/loading-status';
 import PopoverPanel from '@/core/components/molecules/popover-panel';
 import joinClassNames from '@/core/class-names';
+import { ArchivedCardsSkeleton } from '@/features/board/components/card-panel-skeletons';
 import {
   archiveHowLabels,
   formatArchiveDay,
@@ -16,6 +20,8 @@ type ArchivedCardsDialogProps = {
   deleteDialogId: string;
   boardName: string;
   archivedCards: readonly ArchivedCard[] | null;
+  loadError: AppError | null;
+  onRetryLoad: () => void;
   highlightedCardId: string | null;
   hasOlderCards: boolean;
   calendarTimeZone: string;
@@ -29,6 +35,8 @@ const ArchivedCardsDialog = ({
   deleteDialogId,
   boardName,
   archivedCards,
+  loadError,
+  onRetryLoad,
   highlightedCardId,
   hasOlderCards,
   calendarTimeZone,
@@ -58,10 +66,12 @@ const ArchivedCardsDialog = ({
         </IconButton>
       </div>
       <div className="grid content-start gap-2 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6">
-        {archivedCards === null ? (
-          <p role="status" className="text-[13px] text-muted-foreground">
-            Loading archived cards…
-          </p>
+        {archivedCards === null && loadError !== null ? (
+          <LoadFailed loadError={loadError} onRetry={onRetryLoad} />
+        ) : archivedCards === null ? (
+          <LoadingStatus label="Loading archived cards">
+            <ArchivedCardsSkeleton />
+          </LoadingStatus>
         ) : archivedCards.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border-strong px-4 py-5 text-center text-[13px] text-muted-foreground">
             No archived cards.

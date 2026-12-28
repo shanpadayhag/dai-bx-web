@@ -7,7 +7,7 @@ import SectionHeading from '@/features/landing/components/section-heading';
 const workflowSteps = [
   { icon: ClipboardCheck, label: 'Reset the checklist' },
   { icon: MoveRight, label: 'Move the card to To do' },
-  { icon: CalendarPlus, label: 'Block Saturday 14:00' },
+  { icon: CalendarPlus, label: 'Block Saturday 2:00 PM' },
   { icon: History, label: 'Record how long it took' },
 ] as const;
 
@@ -35,7 +35,7 @@ const WorkflowsSection = () => (
     <div className="grid gap-4 rounded-3xl border border-border bg-surface p-4 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
         <p className="text-lg font-medium tracking-[-0.02em] text-foreground">Clean room</p>
-        <p className="text-[13px] text-muted-foreground">Every Saturday at 14:00</p>
+        <p className="text-[13px] text-muted-foreground">Every Saturday at 2:00 PM</p>
       </div>
       <ol className="grid gap-2 sm:grid-cols-2">
         {workflowSteps.map((workflowStep) => (

@@ -1,10 +1,10 @@
 'use client';
 
+import TimeField from '@/core/components/molecules/time-field';
 import { RotateCw, WifiOff } from 'lucide-react';
 import { useEffect } from 'react';
 import type { ThemeMode } from '@/core/appearance';
 import Button from '@/core/components/atoms/button';
-import Input from '@/core/components/atoms/input';
 import Switch from '@/core/components/atoms/switch';
 import EmptyState from '@/core/components/molecules/empty-state';
 import CategoryPicker from '@/core/components/molecules/category-picker';
@@ -19,7 +19,9 @@ import MinutesInput from '@/features/settings/components/minutes-input';
 import PlanningHoursSetting from '@/features/settings/components/planning-hours-setting';
 import NotificationsSection from '@/features/notifications/components/notifications-section';
 import SettingRow from '@/features/settings/components/setting-row';
+import SettingsPageSkeleton from '@/features/settings/components/settings-page-skeleton';
 import SettingsSection from '@/features/settings/components/settings-section';
+import settingsSectionTexts from '@/features/settings/components/settings-section-texts';
 import useSettingsEvents from '@/features/settings/events/use-settings-events';
 import useSettingsStates from '@/features/settings/states/use-settings-states';
 
@@ -57,26 +59,21 @@ const SettingsPage = () => {
   );
 
   if (states.account === null || states.timeTrackingSettings === null) {
+    if (states.accountLoadError === null) return <SettingsPageSkeleton />;
     return (
       <div className="mx-auto grid max-w-4xl gap-8">
         {header}
-        {states.accountLoadError === null ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading your settings…
-          </p>
-        ) : (
-          <EmptyState
-            icon={<WifiOff />}
-            title={states.accountLoadError.title}
-            description={states.accountLoadError.description}
-            action={
-              <Button variant="secondary" onClick={() => void handleLoadAccount()}>
-                <RotateCw />
-                Try again
-              </Button>
-            }
-          />
-        )}
+        <EmptyState
+          icon={<WifiOff />}
+          title={states.accountLoadError.title}
+          description={states.accountLoadError.description}
+          action={
+            <Button variant="secondary" onClick={() => void handleLoadAccount()}>
+              <RotateCw />
+              Try again
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -91,10 +88,7 @@ const SettingsPage = () => {
     <div className="mx-auto grid max-w-4xl gap-8">
       {header}
       <div className="rounded-2xl border border-border bg-background px-5 py-8 shadow-soft sm:px-8">
-        <SettingsSection
-          title="Account"
-          description="Your name, email, password, authenticator, devices and deleting the account live in Accounts, the one sign-in for DaiBX and its sister apps."
-        >
+        <SettingsSection {...settingsSectionTexts.account}>
           <SettingRow
             title={account.name}
             description={account.email}
@@ -115,10 +109,7 @@ const SettingsPage = () => {
             }
           />
         </SettingsSection>
-        <SettingsSection
-          title="Appearance"
-          description="Blue is the default. The accent colors buttons, selection and tracked events."
-        >
+        <SettingsSection {...settingsSectionTexts.appearance}>
           <AccentPicker
             selectedAccentColor={account.accentColor}
             onSelectAccentColor={events.handleChooseAccentColor}
@@ -141,10 +132,7 @@ const SettingsPage = () => {
             }
           />
         </SettingsSection>
-        <SettingsSection
-          title="Categories"
-          description="Make as many as you need, in any color. Every calendar event belongs to one, and its color shows on the calendar."
-        >
+        <SettingsSection {...settingsSectionTexts.categories}>
           <CategoryList
             categories={states.categories}
             categoryNameErrors={states.categoryNameErrors}
@@ -161,10 +149,7 @@ const SettingsPage = () => {
             onAddCategory={(submitEvent) => void events.handleAddCategory(submitEvent)}
           />
         </SettingsSection>
-        <SettingsSection
-          title="Time tracking"
-          description="Starting a task or a card creates a calendar event. Finishing it sets the end."
-        >
+        <SettingsSection {...settingsSectionTexts.timeTracking}>
           <SettingRow
             title="Check in on running items"
             description="A card asks if you’re still on it once a task passes its estimate."
@@ -215,25 +200,18 @@ const SettingsPage = () => {
             onSelectCategory={events.handleSelectTrackedCategory}
           />
         </SettingsSection>
-        <SettingsSection
-          id={WORKING_HOURS_SECTION_ID}
-          title="Working hours"
-          description="The calendar opens on these hours and the planner fills them first."
-        >
+        <SettingsSection id={WORKING_HOURS_SECTION_ID} {...settingsSectionTexts.workingHours}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Day starts" htmlFor="day-starts">
-              <Input
+              <TimeField
                 key={`${timeTracking.workingHoursStart}-${timeTrackingResetCount}`}
                 id="day-starts"
-                type="time"
-                defaultValue={timeTracking.workingHoursStart}
-                onBlur={(blurEvent) => {
-                  if (blurEvent.currentTarget.value === timeTracking.workingHoursStart) return;
-                  events.handleCommitWorkingHours(
-                    'workingHoursStart',
-                    blurEvent.currentTarget.value,
-                  );
-                }}
+                label="Day starts"
+                value={timeTracking.workingHoursStart}
+                minuteStep={1}
+                onCommit={(clockTime) =>
+                  events.handleCommitWorkingHours('workingHoursStart', clockTime)
+                }
               />
             </Field>
             <Field
@@ -241,15 +219,15 @@ const SettingsPage = () => {
               htmlFor="day-ends"
               hint="Can end after midnight. The calendar opens at the start."
             >
-              <Input
+              <TimeField
                 key={`${timeTracking.workingHoursEnd}-${timeTrackingResetCount}`}
                 id="day-ends"
-                type="time"
-                defaultValue={timeTracking.workingHoursEnd}
-                onBlur={(blurEvent) => {
-                  if (blurEvent.currentTarget.value === timeTracking.workingHoursEnd) return;
-                  events.handleCommitWorkingHours('workingHoursEnd', blurEvent.currentTarget.value);
-                }}
+                label="Day ends"
+                value={timeTracking.workingHoursEnd}
+                minuteStep={1}
+                onCommit={(clockTime) =>
+                  events.handleCommitWorkingHours('workingHoursEnd', clockTime)
+                }
               />
             </Field>
           </div>
@@ -261,10 +239,7 @@ const SettingsPage = () => {
             onCommitDayTime={events.handleCommitPlanningDayTime}
           />
         </SettingsSection>
-        <SettingsSection
-          title="Time zone"
-          description="The calendar shows every event, flag and day in this zone, so days run midnight to midnight there."
-        >
+        <SettingsSection {...settingsSectionTexts.timeZone}>
           <CalendarTimeZoneSetting
             calendarTimeZone={timeTracking.calendarTimeZone}
             resetCount={timeTrackingResetCount}

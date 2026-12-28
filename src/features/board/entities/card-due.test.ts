@@ -44,7 +44,7 @@ describe('formatCardDue', () => {
   });
 
   test('adds the time after the day when there is one', () => {
-    expect(formatCardDue({ dueDate: '2026-11-03', dueTime: '18:00' }, now)).toBe('Today, 18:00');
-    expect(formatCardDue({ dueDate: '2026-11-12', dueTime: '09:15' }, now)).toBe('Nov 12, 09:15');
+    expect(formatCardDue({ dueDate: '2026-11-03', dueTime: '18:00' }, now)).toBe('Today, 6:00 PM');
+    expect(formatCardDue({ dueDate: '2026-11-12', dueTime: '09:15' }, now)).toBe('Nov 12, 9:15 AM');
   });
 });

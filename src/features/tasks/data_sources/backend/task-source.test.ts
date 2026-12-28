@@ -67,7 +67,7 @@ test('completes, reopens and deletes a task on their own routes', async () => {
 
   await backendTaskSource.complete('t1');
   await backendTaskSource.reopen('t1');
-  await backendTaskSource.delete('t1');
+  await backendTaskSource.delete('t1', false);
 
   expect(
     [completeRequest, reopenRequest, deleteRequest].map((request) => request.isReceived),

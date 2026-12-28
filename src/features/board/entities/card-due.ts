@@ -1,3 +1,5 @@
+import { formatClockTime } from '@/core/clock-time';
+
 export type CardDue = {
   dueDate: string;
   dueTime: string | null;
@@ -47,5 +49,7 @@ export const isCardDueOverdue = (cardDue: CardDue, now: Date): boolean =>
 
 export const formatCardDue = (cardDue: CardDue, now: Date): string => {
   const dueDayText = formatDueDay(readLocalDate(cardDue.dueDate), now);
-  return cardDue.dueTime === null ? dueDayText : `${dueDayText}, ${cardDue.dueTime}`;
+  return cardDue.dueTime === null
+    ? dueDayText
+    : `${dueDayText}, ${formatClockTime(cardDue.dueTime)}`;
 };
