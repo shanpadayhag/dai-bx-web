@@ -19,6 +19,7 @@ type TaskResult = {
   title: string;
   groupId: string;
   groupName: string;
+  isGroupHidden: boolean;
   parentNames: string[];
   isDone: boolean;
   isRunning: boolean;
@@ -30,6 +31,7 @@ type GroupResult = {
   id: string;
   title: string;
   openTaskCount: number;
+  isHidden: boolean;
 };
 
 type CardResult = {
@@ -79,6 +81,7 @@ const taskResultFromRecord = (taskRecord: TaskMatchRecord): TaskResult => ({
   title: taskRecord.name,
   groupId: taskRecord.groupId,
   groupName: taskRecord.groupName,
+  isGroupHidden: taskRecord.groupHidden,
   parentNames: taskRecord.parentNames,
   isDone: taskRecord.done,
   isRunning: taskRecord.running,
@@ -90,6 +93,7 @@ const groupResultFromRecord = (groupRecord: GroupMatchRecord): GroupResult => ({
   id: groupRecord.id,
   title: groupRecord.name,
   openTaskCount: groupRecord.openTaskCount,
+  isHidden: groupRecord.hidden,
 });
 
 const cardResultFromRecord = (cardRecord: CardMatchRecord): CardResult => ({
@@ -168,6 +172,10 @@ const searchResultPath = (searchResult: SearchResult, calendarTimeZone: string):
   }
 };
 
+const isResultHidden = (searchResult: SearchResult): boolean =>
+  (searchResult.kind === 'tasks' && searchResult.isGroupHidden) ||
+  (searchResult.kind === 'groups' && searchResult.isHidden);
+
 const isResultRunning = (
   searchResult: SearchResult,
   runningSourceIds: ReadonlySet<string>,
@@ -213,6 +221,7 @@ export type {
   TaskResult,
 };
 export {
+  isResultHidden,
   isResultRunning,
   SEARCH_KINDS,
   searchResultPath,

@@ -1,5 +1,7 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import type AppError from '@/core/app-error';
 import reportAppError from '@/core/report-app-error';
+import toAppError from '@/core/to-app-error';
 import findActivity from '@/features/activity/actions/find-activity';
 import findCalendarEvents from '@/features/calendar/actions/find-calendar-events';
 import { dayRange } from '@/features/calendar/entities/calendar-range';
@@ -8,6 +10,7 @@ import findAccount from '@/features/settings/actions/find-account';
 import setTaskDone from '@/features/tasks/actions/set-task-done';
 import findUpNext from '@/features/today/actions/find-up-next';
 import { dayStartIn, nextMidnightIn, todayDateIn } from '@/features/today/entities/today-day';
+import type { TodayListName } from '@/features/today/states/use-today-states';
 import type useTodayStates from '@/features/today/states/use-today-states';
 
 const RUNNING_CLOCK_MILLIS = 1_000;
@@ -36,39 +39,64 @@ const useTodayEvents = (
     setEventRecords,
     setUpNext,
     setActivityEntries,
+    setLoadErrors,
     setNow,
   } = states;
+  const loadedListNamesRef = useRef(new Set<TodayListName>());
   const todayDate = todayDateIn(now, calendarTimeZone);
 
-  const handleLoadUpNext = useCallback(async () => {
-    try {
-      setUpNext(await findUpNext());
-    } catch (loadError) {
-      reportAppError(loadError);
-    }
-  }, [setUpNext]);
+  const loadList = useCallback(
+    async <LoadedList>(
+      listName: TodayListName,
+      findList: () => Promise<LoadedList>,
+      showList: (loadedList: LoadedList) => void,
+    ) => {
+      const showLoadError = (loadError: AppError | null) =>
+        setLoadErrors((currentErrors) =>
+          currentErrors[listName] === loadError
+            ? currentErrors
+            : { ...currentErrors, [listName]: loadError },
+        );
+      showLoadError(null);
+      try {
+        showList(await findList());
+        loadedListNamesRef.current.add(listName);
+      } catch (loadError) {
+        if (loadedListNamesRef.current.has(listName)) reportAppError(loadError);
+        else showLoadError(toAppError(loadError));
+      }
+    },
+    [setLoadErrors],
+  );
+
+  const handleLoadUpNext = useCallback(
+    () => loadList('upNext', findUpNext, setUpNext),
+    [loadList, setUpNext],
+  );
+
+  const handleLoadEvents = useCallback(
+    () =>
+      loadList(
+        'eventRecords',
+        () => findCalendarEvents(dayRange(todayDate, calendarTimeZone)),
+        (calendarRange) => setEventRecords(calendarRange.events),
+      ),
+    [calendarTimeZone, loadList, setEventRecords, todayDate],
+  );
+
+  const handleLoadActivity = useCallback(
+    () =>
+      loadList(
+        'activityEntries',
+        () => findActivity({ since: dayStartIn(todayDate, calendarTimeZone) }),
+        (activityPage) => setActivityEntries(activityPage.entries),
+      ),
+    [calendarTimeZone, loadList, setActivityEntries, todayDate],
+  );
 
   const handleLoadDay = useCallback(async () => {
-    const loadEvents = async () => {
-      try {
-        const calendarRange = await findCalendarEvents(dayRange(todayDate, calendarTimeZone));
-        setEventRecords(calendarRange.events);
-      } catch (loadError) {
-        reportAppError(loadError);
-      }
-    };
-    const loadActivity = async () => {
-      try {
-        const activityPage = await findActivity({
-          since: dayStartIn(todayDate, calendarTimeZone),
-        });
-        setActivityEntries(activityPage.entries);
-      } catch (loadError) {
-        reportAppError(loadError);
-      }
-    };
-    await Promise.all([loadEvents(), handleLoadUpNext(), loadActivity()]);
-  }, [calendarTimeZone, handleLoadUpNext, setActivityEntries, setEventRecords, todayDate]);
+    await Promise.all([handleLoadEvents(), handleLoadUpNext(), handleLoadActivity()]);
+  }, [handleLoadActivity, handleLoadEvents, handleLoadUpNext]);
 
   const handleTickTask = useCallback(
     async (taskId: string) => {
@@ -141,7 +169,13 @@ const useTodayEvents = (
     return () => document.removeEventListener('visibilitychange', refreshWhenShown);
   }, [handleLoadDay, setNow]);
 
-  return { todayDate, handleTickTask: (taskId: string) => void handleTickTask(taskId) };
+  return {
+    todayDate,
+    handleTickTask: (taskId: string) => void handleTickTask(taskId),
+    handleReloadEvents: () => void handleLoadEvents(),
+    handleReloadUpNext: () => void handleLoadUpNext(),
+    handleReloadActivity: () => void handleLoadActivity(),
+  };
 };
 
 export default useTodayEvents;

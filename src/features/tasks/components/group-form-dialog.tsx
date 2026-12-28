@@ -1,5 +1,5 @@
 import { FolderPlus, Settings2, Trash2 } from 'lucide-react';
-import { useEffect, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Button from '@/core/components/atoms/button';
 import Input from '@/core/components/atoms/input';
 import Field from '@/core/components/molecules/field';
@@ -35,6 +35,7 @@ const GroupFormDialog = ({
   onSubmit,
 }: GroupFormDialogProps) => {
   const nameInputId = `${dialogId}-name`;
+  const [resetCount, setResetCount] = useState(0);
 
   useEffect(() => {
     const dialogElement = document.getElementById(dialogId);
@@ -53,6 +54,7 @@ const GroupFormDialog = ({
       <form
         className="grid max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-5 sm:p-6"
         onSubmit={onSubmit}
+        onReset={() => setResetCount((currentCount) => currentCount + 1)}
       >
         <div className="flex items-start gap-3">
           <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-soft-foreground">
@@ -77,6 +79,7 @@ const GroupFormDialog = ({
           />
         </Field>
         <GroupScheduleFields
+          key={resetCount}
           idPrefix={`${dialogId}-schedule`}
           firstDate={firstDate}
           initialShows={initialShows}
@@ -99,7 +102,7 @@ const GroupFormDialog = ({
             <Button variant="ghost" popoverTarget={dialogId} popoverTargetAction="hide">
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
               {submitLabel}
             </Button>
           </div>

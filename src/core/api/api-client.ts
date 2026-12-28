@@ -12,12 +12,14 @@ type RequestMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 type ApiRequestOptions = {
   unauthorizedHandling?: UnauthorizedHandling;
+  outlivesPage?: boolean;
 };
 
 type ApiRequest = {
   method: RequestMethod;
   path: string;
   body?: unknown;
+  outlivesPage?: boolean;
   unauthorizedHandling: UnauthorizedHandling;
 };
 
@@ -30,12 +32,15 @@ const UNREACHABLE_MESSAGE = 'check your connection and try again';
 const buildBackendUrl = (requestPath: string) =>
   `${window.location.origin}${appConfig.backendPath}${requestPath}`;
 
-const sendRequest = async (apiRequest: Pick<ApiRequest, 'method' | 'path' | 'body'>) => {
+const sendRequest = async (
+  apiRequest: Pick<ApiRequest, 'method' | 'path' | 'body' | 'outlivesPage'>,
+) => {
   const hasJsonBody = apiRequest.method !== 'GET';
   try {
     return await fetch(buildBackendUrl(apiRequest.path), {
       method: apiRequest.method,
       credentials: 'same-origin',
+      keepalive: apiRequest.outlivesPage ?? false,
       headers: {
         [TIME_ZONE_HEADER_NAME]: deviceTimeZone(),
         ...(hasJsonBody ? { 'Content-Type': 'application/json' } : {}),
@@ -178,6 +183,7 @@ export const createApiClient = () => {
       request<ResponseBody>({
         method: 'DELETE',
         path: requestPath,
+        outlivesPage: requestOptions?.outlivesPage,
         unauthorizedHandling: unauthorizedHandlingFrom(requestOptions),
       }),
   };

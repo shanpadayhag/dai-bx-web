@@ -1,14 +1,20 @@
 import { Check, Play } from 'lucide-react';
 import Link from 'next/link';
+import type AppError from '@/core/app-error';
 import { categoryColorStyle } from '@/core/category';
 import joinClassNames from '@/core/class-names';
 import IconButton from '@/core/components/atoms/icon-button';
+import LoadFailed from '@/core/components/molecules/load-failed';
+import LoadingStatus from '@/core/components/molecules/loading-status';
 import { formatClockInZone } from '@/core/time-zone';
 import { calendarPath } from '@/features/calendar/entities/calendar-address';
+import TodayAgendaSkeleton from '@/features/today/components/today-agenda-skeleton';
 import type AgendaRow from '@/features/today/entities/agenda-row';
 
 type TodayAgendaProps = {
   agendaRows: readonly AgendaRow[] | null;
+  loadError: AppError | null;
+  onRetry: () => void;
   timeZone: string;
   todayDate: string;
   runningSourceIds: ReadonlySet<string>;
@@ -23,6 +29,8 @@ const kindLabels = {
 
 const TodayAgenda = ({
   agendaRows,
+  loadError,
+  onRetry,
   timeZone,
   todayDate,
   runningSourceIds,
@@ -41,7 +49,13 @@ const TodayAgenda = ({
       </Link>
     </div>
     {agendaRows === null ? (
-      <p className="text-[13px] text-muted-foreground">Loading…</p>
+      loadError === null ? (
+        <LoadingStatus label="Loading today’s events">
+          <TodayAgendaSkeleton />
+        </LoadingStatus>
+      ) : (
+        <LoadFailed loadError={loadError} onRetry={onRetry} />
+      )
     ) : agendaRows.length === 0 ? (
       <p className="text-[13px] text-muted-foreground">Nothing on the calendar today.</p>
     ) : (
@@ -51,7 +65,7 @@ const TodayAgenda = ({
           return (
             <li
               key={agendaRow.id}
-              className="relative grid grid-cols-[44px_14px_1fr_auto] items-start gap-3 pb-3 last:pb-0"
+              className="relative grid grid-cols-[60px_14px_1fr_auto] items-start gap-3 pb-3 last:pb-0"
             >
               <span
                 className={joinClassNames(

@@ -1,7 +1,8 @@
-import { useCallback, useMemo, type FormEvent } from 'react';
+import { useCallback, useMemo, useRef, type FormEvent } from 'react';
 import readFormText from '@/core/form-text';
 import hidePopover, { showPopover } from '@/core/popover';
 import reportAppError from '@/core/report-app-error';
+import toAppError from '@/core/to-app-error';
 import { deviceTimeZone } from '@/core/time-zone';
 import { readFormMoment } from '@/features/calendar/entities/form-moment';
 import checkInRunningItem from '@/features/tracking/actions/check-in-running-item';
@@ -37,6 +38,7 @@ const useTrackingEvents = (states: ReturnType<typeof useTrackingStates>) => {
     now,
     finishingItemId,
     setRunningItems,
+    setTrackingLoadError,
     setStartingSourceIds,
     setTimeTrackingSettings,
     setNow,
@@ -48,17 +50,20 @@ const useTrackingEvents = (states: ReturnType<typeof useTrackingStates>) => {
     setLastFinishedItem,
   } = states;
 
+  const hasLoadedRef = useRef(false);
+
   const dueItems = useMemo(
     () =>
       timeTrackingSettings === null
         ? []
-        : runningItems.filter((runningItem) =>
+        : (runningItems ?? []).filter((runningItem) =>
             isCheckInDue(runningItem, timeTrackingSettings, now),
           ),
     [now, runningItems, timeTrackingSettings],
   );
 
   const handleLoadTracking = useCallback(async () => {
+    setTrackingLoadError(null);
     try {
       const [loadedItems, loadedSettings] = await Promise.all([
         findRunningItems(),
@@ -67,10 +72,12 @@ const useTrackingEvents = (states: ReturnType<typeof useTrackingStates>) => {
       setRunningItems(loadedItems);
       setTimeTrackingSettings(loadedSettings);
       setNow(new Date());
+      hasLoadedRef.current = true;
     } catch (loadError) {
-      reportAppError(loadError);
+      if (hasLoadedRef.current) reportAppError(loadError);
+      else setTrackingLoadError(toAppError(loadError));
     }
-  }, [setNow, setRunningItems, setTimeTrackingSettings]);
+  }, [setNow, setRunningItems, setTimeTrackingSettings, setTrackingLoadError]);
 
   const handleTick = useCallback(() => setNow(new Date()), [setNow]);
 
@@ -81,7 +88,7 @@ const useTrackingEvents = (states: ReturnType<typeof useTrackingStates>) => {
         const startedItem = await startTracking({ sourceKind, sourceId });
         setRunningItems((currentItems) => [
           startedItem,
-          ...currentItems.filter((runningItem) => runningItem.id !== startedItem.id),
+          ...(currentItems ?? []).filter((runningItem) => runningItem.id !== startedItem.id),
         ]);
         setTrackingRevision((currentRevision) => currentRevision + 1);
         return true;
@@ -107,7 +114,7 @@ const useTrackingEvents = (states: ReturnType<typeof useTrackingStates>) => {
 
   const openFinish = useCallback(
     (eventId: string, awayReason: AwayReason | null) => {
-      const finishingItem = runningItems.find((runningItem) => runningItem.id === eventId);
+      const finishingItem = runningItems?.find((runningItem) => runningItem.id === eventId);
       if (finishingItem === undefined) return;
       const isAway =
         awayReason !== null ||
@@ -154,25 +161,25 @@ const useTrackingEvents = (states: ReturnType<typeof useTrackingStates>) => {
 
   const handleAnswerYes = useCallback(
     async (eventId: string) => {
-      const answeredItem = runningItems.find((runningItem) => runningItem.id === eventId);
+      const answeredItem = runningItems?.find((runningItem) => runningItem.id === eventId);
       if (answeredItem === undefined) return;
       const answeredAt = new Date();
       setRunningItems((currentItems) =>
-        currentItems.map((runningItem) =>
+        (currentItems ?? []).map((runningItem) =>
           runningItem.id === eventId ? { ...runningItem, lastAnsweredAt: answeredAt } : runningItem,
         ),
       );
       try {
         const checkedInItem = await checkInRunningItem(eventId);
         setRunningItems((currentItems) =>
-          currentItems.map((runningItem) =>
+          (currentItems ?? []).map((runningItem) =>
             runningItem.id === eventId ? checkedInItem : runningItem,
           ),
         );
         setTrackingRevision((currentRevision) => currentRevision + 1);
       } catch (checkInError) {
         setRunningItems((currentItems) =>
-          currentItems.map((runningItem) =>
+          (currentItems ?? []).map((runningItem) =>
             runningItem.id === eventId
               ? { ...runningItem, lastAnsweredAt: answeredItem.lastAnsweredAt }
               : runningItem,
@@ -187,7 +194,7 @@ const useTrackingEvents = (states: ReturnType<typeof useTrackingStates>) => {
   const handleSubmitFinish = useCallback(
     async (submitEvent: FormEvent<HTMLFormElement>) => {
       submitEvent.preventDefault();
-      const finishingItem = runningItems.find((runningItem) => runningItem.id === finishingItemId);
+      const finishingItem = runningItems?.find((runningItem) => runningItem.id === finishingItemId);
       if (finishingItem === undefined) return;
       const finishForm = new FormData(submitEvent.currentTarget);
       const endChoiceText = readFormText(finishForm, FINISH_END_CHOICE_FIELD);
@@ -201,7 +208,7 @@ const useTrackingEvents = (states: ReturnType<typeof useTrackingStates>) => {
           now: new Date(),
         });
         setRunningItems((currentItems) =>
-          currentItems.filter((runningItem) => runningItem.id !== finishingItem.id),
+          (currentItems ?? []).filter((runningItem) => runningItem.id !== finishingItem.id),
         );
         setLastFinishedItem(finishedItem);
         setTrackingRevision((currentRevision) => currentRevision + 1);

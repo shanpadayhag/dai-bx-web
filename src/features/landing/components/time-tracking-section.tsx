@@ -41,19 +41,19 @@ const TimeTrackingSection = () => (
         />
         <ol className="grid gap-6">
           <TrackingMoment
-            time="16:20"
+            time="4:20 PM"
             icon={<Play className="fill-current" />}
             title="Press start"
             description="An event opens on your calendar, named after the task."
           />
           <TrackingMoment
-            time="17:20"
+            time="5:20 PM"
             icon={<BellRing />}
             title="Answer a check-in"
             description="Once a task runs past its estimate, a notification asks if you’re still on it."
           />
           <TrackingMoment
-            time="18:02"
+            time="6:02 PM"
             icon={<CalendarCheck2 />}
             title="Press finish"
             description="The event closes. If you missed a check-in, it suggests your last confirmed time instead."
@@ -90,8 +90,8 @@ const TimeTrackingSection = () => (
           <p className="text-xs text-muted-foreground">Finishing</p>
           <p className="text-base font-semibold text-foreground">Write the v3 changelog</p>
           {[
-            { title: 'Your last check-in · 17:20', detail: 'Suggested', isSelected: true },
-            { title: 'Now · 18:02', detail: 'Worked the whole time', isSelected: false },
+            { title: 'Your last check-in · 5:20 PM', detail: 'Suggested', isSelected: true },
+            { title: 'Now · 6:02 PM', detail: 'Worked the whole time', isSelected: false },
           ].map((endOption) => (
             <div
               key={endOption.title}

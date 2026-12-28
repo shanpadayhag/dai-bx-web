@@ -1,3 +1,4 @@
+import { pickTime } from '@/test-support/pick-values';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -123,13 +124,13 @@ test('a due check-in asks, and Yes keeps it running', async () => {
 
   const checkInCard = screen.getByRole('region', { name: 'Check-in' });
   expect(within(checkInCard).getByText(/since/)).toHaveTextContent(
-    'Were you on “Write the changelog” since 17:20?',
+    'Were you on “Write the changelog” since 5:20 PM?',
   );
   expect(within(checkInCard).queryByText(/Plan the release/)).not.toBeInTheDocument();
 
   await user.click(
     within(checkInCard).getByRole('button', {
-      name: 'Yes, I was on Write the changelog since 17:20',
+      name: 'Yes, I was on Write the changelog since 5:20 PM',
     }),
   );
 
@@ -144,10 +145,10 @@ test('No opens the finish dialog at the last check-in, and finishing marks it do
   const user = await renderTracking();
 
   await user.click(
-    screen.getByRole('button', { name: 'No, I wasn’t on Write the changelog since 17:20' }),
+    screen.getByRole('button', { name: 'No, I wasn’t on Write the changelog since 5:20 PM' }),
   );
   const dialog = finishDialog('Write the changelog');
-  expect(within(dialog).getByText('You said you weren’t on it since 17:20.')).toBeInTheDocument();
+  expect(within(dialog).getByText('You said you weren’t on it since 5:20 PM.')).toBeInTheDocument();
   expect(within(dialog).getByRole('radio', { name: /Your last check-in/ })).toBeChecked();
   expect(within(dialog).getByRole('checkbox', { name: 'Mark it done' })).toBeChecked();
   await user.click(within(dialog).getByRole('button', { name: 'Finish task' }));
@@ -205,7 +206,7 @@ test('a set end in the future is refused before it is sent', async () => {
   await user.click(screen.getByRole('button', { name: 'Finish Write the changelog' }));
   const dialog = finishDialog('Write the changelog');
   await user.click(within(dialog).getByRole('radio', { name: /Set it myself/ }));
-  fireEvent.change(within(dialog).getByLabelText('End time'), { target: { value: '18:30' } });
+  await pickTime(user, within(dialog).getByRole('button', { name: /^End time, / }), '18:30');
   await user.click(within(dialog).getByRole('button', { name: 'Finish task' }));
 
   expect(await screen.findByText('Check the End')).toBeInTheDocument();

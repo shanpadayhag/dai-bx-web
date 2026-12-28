@@ -51,7 +51,7 @@ describe('applyTaskChange', () => {
     const changedTasks = applyTaskChange(family, {
       kind: 'update',
       taskId: 'neighbour',
-      planning: highPlanning,
+      taskChanges: highPlanning,
     });
 
     expect(changedTasks.find((task) => task.id === 'neighbour')).toMatchObject(highPlanning);
@@ -102,8 +102,7 @@ describe('applyTaskChange', () => {
     const renamedTasks = applyTaskChange(family, {
       kind: 'update',
       taskId: 'child',
-      taskName: 'Renamed',
-      estimateMinutes: 30,
+      taskChanges: { name: 'Renamed', estimateMinutes: 30 },
     });
 
     expect(renamedTasks.find((task) => task.id === 'child')).toMatchObject({

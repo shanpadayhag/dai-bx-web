@@ -26,6 +26,12 @@ const calendarDatesOf = (calendarRange: CalendarRange): string[] =>
     addCalendarDays(calendarRange.start, dayIndex),
   );
 
+const isRangeCovered = (shownRange: CalendarRange | null, wantedRange: CalendarRange): boolean => {
+  if (shownRange === null || shownRange.timeZone !== wantedRange.timeZone) return false;
+  const shownDates = new Set(calendarDatesOf(shownRange));
+  return calendarDatesOf(wantedRange).every((calendarDate) => shownDates.has(calendarDate));
+};
+
 export type { CalendarRangeDays };
-export { calendarDatesOf, dayRange, weekRange };
+export { calendarDatesOf, dayRange, isRangeCovered, weekRange };
 export default CalendarRange;

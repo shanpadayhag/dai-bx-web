@@ -5,6 +5,7 @@ type TaskGroup = GroupSchedule & {
   name: string;
   openTaskCount: number;
   taskCount: number;
+  hidden: boolean;
 };
 
 export default TaskGroup;

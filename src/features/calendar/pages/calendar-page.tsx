@@ -6,8 +6,10 @@ import Button from '@/core/components/atoms/button';
 import IconButton from '@/core/components/atoms/icon-button';
 import EmptyState from '@/core/components/molecules/empty-state';
 import OccurrenceScopeDialog from '@/core/components/organisms/occurrence-scope-dialog';
+import LoadFailed from '@/core/components/molecules/load-failed';
 import CalendarAside from '@/features/calendar/components/calendar-aside';
 import CalendarGrid from '@/features/calendar/components/calendar-grid';
+import CalendarPageSkeleton from '@/features/calendar/components/calendar-page-skeleton';
 import CalendarViewSwitch from '@/features/calendar/components/calendar-view-switch';
 import NewEventDialog from '@/features/calendar/components/new-event-dialog';
 import {
@@ -29,6 +31,7 @@ import useCalendarEvents, {
 } from '@/features/calendar/events/use-calendar-events';
 import useCalendarStates from '@/features/calendar/states/use-calendar-states';
 import PlanPanel from '@/features/planning/components/plan-panel';
+import PlanPanelSkeleton from '@/features/planning/components/plan-panel-skeleton';
 import PlanPopover from '@/features/planning/components/plan-popover';
 import { proposedEventId, proposedTaskIdOf } from '@/features/planning/entities/plan';
 import usePlanEvents, { PLAN_POPOVER_ID } from '@/features/planning/events/use-plan-events';
@@ -140,25 +143,21 @@ const CalendarPage = () => {
   );
 
   if (states.optimisticCalendar === null || anchorDate === null) {
+    if (states.pageLoadError === null) return <CalendarPageSkeleton />;
     return (
       <div className="grid gap-6">
-        {states.pageLoadError === null ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading your calendar…
-          </p>
-        ) : (
-          <EmptyState
-            icon={<WifiOff />}
-            title={states.pageLoadError.title}
-            description={states.pageLoadError.description}
-            action={
-              <Button variant="secondary" onClick={() => void handleLoadPage()}>
-                <RotateCw />
-                Try again
-              </Button>
-            }
-          />
-        )}
+        <h1 className="sr-only">Calendar</h1>
+        <EmptyState
+          icon={<WifiOff />}
+          title={states.pageLoadError.title}
+          description={states.pageLoadError.description}
+          action={
+            <Button variant="secondary" onClick={() => void handleLoadPage()}>
+              <RotateCw />
+              Try again
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -168,8 +167,8 @@ const CalendarPage = () => {
   return (
     <div className="grid gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h1 className="mr-2 text-2xl font-semibold tracking-[-0.02em] text-foreground">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="mr-2 w-full text-2xl font-semibold tracking-[-0.02em] text-foreground sm:w-auto">
             {calendarTitle(calendarView, calendarDates)}
           </h1>
           <IconButton
@@ -193,6 +192,7 @@ const CalendarPage = () => {
             popoverId={PLAN_POPOVER_ID}
             planChoice={planStates.planChoice}
             taskGroups={states.taskGroupChoices}
+            groupsLoadError={states.taskGroupsLoadError}
             isAskingPlan={planStates.isAskingPlan}
             onOpen={() => void handleLoadTaskGroups()}
             onMakePlan={planEvents.handleMakePlan}
@@ -205,25 +205,34 @@ const CalendarPage = () => {
         </div>
       </header>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <CalendarGrid
-          gridDays={calendarDays}
-          now={now}
-          workingHoursStartMinute={clockTextMinute(states.timeTrackingSettings?.workingHoursStart)}
-          selectedEventId={selectedEventId}
-          onSelectEvent={events.handleSelectEvent}
-          onDraftEvent={events.handleOpenNewEvent}
-          scheduledMoves={states.scheduledMoves}
-          timeZone={calendarTimeZone}
-          onRetimeEvent={(eventId, eventTimes) => {
-            const proposedTaskId = proposedTaskIdOf(eventId);
-            if (proposedTaskId === null) {
-              void events.handleRetimePlannedEvent(eventId, eventTimes);
-              return;
-            }
-            events.handleSelectEvent(eventId);
-            planEvents.handlePinBlock(proposedTaskId, eventTimes);
-          }}
-        />
+        {states.rangeLoadError === null ? (
+          <CalendarGrid
+            gridDays={calendarDays}
+            isLoadingEvents={states.isLoadingRange}
+            now={now}
+            workingHoursStartMinute={clockTextMinute(
+              states.timeTrackingSettings?.workingHoursStart,
+            )}
+            selectedEventId={selectedEventId}
+            onSelectEvent={events.handleSelectEvent}
+            onDraftEvent={events.handleOpenNewEvent}
+            scheduledMoves={states.scheduledMoves}
+            timeZone={calendarTimeZone}
+            onRetimeEvent={(eventId, eventTimes) => {
+              const proposedTaskId = proposedTaskIdOf(eventId);
+              if (proposedTaskId === null) {
+                void events.handleRetimePlannedEvent(eventId, eventTimes);
+                return;
+              }
+              events.handleSelectEvent(eventId);
+              planEvents.handlePinBlock(proposedTaskId, eventTimes);
+            }}
+          />
+        ) : (
+          <div className="min-h-[420px] rounded-2xl border border-border bg-background p-5 shadow-soft">
+            <LoadFailed loadError={states.rangeLoadError} onRetry={events.handleReloadRange} />
+          </div>
+        )}
         <CalendarAside
           panelId={EVENT_PANEL_ID}
           categories={categories}
@@ -245,11 +254,18 @@ const CalendarPage = () => {
           onFinishEvent={handleOpenFinish}
           runningSourceIds={runningSourceIds}
           taskGroups={states.taskGroupChoices}
+          groupsLoadError={states.taskGroupsLoadError}
+          onReloadGroups={() => void handleLoadTaskGroups()}
           taskChoicesByGroupId={states.taskChoicesByGroupId}
+          taskErrorsByGroupId={states.taskErrorsByGroupId}
           onLoadGroupTasks={events.handleLoadGroupTasks}
           onStartTask={handleStartTask}
           planPanel={
-            plan === null ? null : (
+            plan === null ? (
+              planStates.isAskingPlan ? (
+                <PlanPanelSkeleton dayCount={planStates.planChoice.dayCount} />
+              ) : null
+            ) : (
               <PlanPanel
                 plan={plan}
                 timeZone={calendarTimeZone}

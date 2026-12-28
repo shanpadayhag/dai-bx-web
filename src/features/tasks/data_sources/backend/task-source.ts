@@ -32,7 +32,8 @@ const backendTaskSource = {
     apiClient.patch<GroupTasks>(`/tasks/${taskId}`, taskChanges),
   complete: (taskId: TaskRecord['id']) => apiClient.post<GroupTasks>(`/tasks/${taskId}/complete`),
   reopen: (taskId: TaskRecord['id']) => apiClient.post<GroupTasks>(`/tasks/${taskId}/reopen`),
-  delete: (taskId: TaskRecord['id']) => apiClient.delete<GroupTasks>(`/tasks/${taskId}`),
+  delete: (taskId: TaskRecord['id'], outlivesPage: boolean) =>
+    apiClient.delete<GroupTasks>(`/tasks/${taskId}`, { outlivesPage }),
   move: (taskId: TaskRecord['id'], moveTarget: MoveTarget) =>
     apiClient.post<MovedGroupTasks>(`/tasks/${taskId}/move`, moveTarget),
 };

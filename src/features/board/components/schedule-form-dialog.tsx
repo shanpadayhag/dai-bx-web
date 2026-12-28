@@ -1,9 +1,10 @@
 'use client';
 
+import DateField from '@/core/components/molecules/date-field';
+import TimeField from '@/core/components/molecules/time-field';
 import { useState, type FormEvent } from 'react';
 import type { Category } from '@/core/category';
 import Button from '@/core/components/atoms/button';
-import Input from '@/core/components/atoms/input';
 import Select from '@/core/components/atoms/select';
 import Switch from '@/core/components/atoms/switch';
 import CategoryPicker from '@/core/components/molecules/category-picker';
@@ -93,6 +94,7 @@ const ScheduleForm = ({
   );
   const [pickedDate, setPickedDate] = useState(localStart.slice(0, 10));
   const [isBlockingTime, setIsBlockingTime] = useState(editedSchedule?.calendarBlock != null);
+  const [runTime, setRunTime] = useState(localStart.slice(11, 16));
   const isRepeating = scheduleKind === 'repeating';
   const fieldPrefix = `${dialogId}-field`;
   const weeklyRule =
@@ -144,25 +146,23 @@ const ScheduleForm = ({
           ))}
         </Select>
       </Field>
-      <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <Field label={isRepeating ? 'First date' : 'Date'} htmlFor={`${fieldPrefix}-date`}>
-          <Input
+          <DateField
             id={`${fieldPrefix}-date`}
             name="date"
-            type="date"
+            label={isRepeating ? 'First date' : 'Date'}
             value={pickedDate}
-            onChange={(changeEvent) => setPickedDate(changeEvent.currentTarget.value)}
-            className="tabular-nums"
+            onCommit={setPickedDate}
           />
         </Field>
         <Field label="Time" htmlFor={`${fieldPrefix}-time`}>
-          <Input
+          <TimeField
             id={`${fieldPrefix}-time`}
             name="time"
-            type="time"
-            step={300}
-            defaultValue={localStart.slice(11, 16)}
-            className="tabular-nums"
+            label="Time"
+            value={localStart.slice(11, 16)}
+            onCommit={setRunTime}
           />
         </Field>
       </div>
@@ -195,13 +195,14 @@ const ScheduleForm = ({
           <>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Starts at" htmlFor={`${fieldPrefix}-block-time`}>
-                <Input
+                <TimeField
                   id={`${fieldPrefix}-block-time`}
                   name="blockTime"
-                  type="time"
-                  step={300}
-                  defaultValue={editedSchedule?.calendarBlock?.startTime ?? ''}
-                  className="tabular-nums"
+                  label="Starts at"
+                  value={editedSchedule?.calendarBlock?.startTime ?? ''}
+                  suggestedTime={runTime}
+                  emptyText="Run time"
+                  isClearable
                 />
               </Field>
               <Field label="Length" htmlFor={`${fieldPrefix}-block-length`}>
@@ -246,8 +247,8 @@ const ScheduleForm = ({
         <Button variant="ghost" popoverTarget={dialogId} popoverTargetAction="hide">
           Cancel
         </Button>
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? 'Saving…' : editedSchedule === null ? 'Add schedule' : 'Save'}
+        <Button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+          {editedSchedule === null ? 'Add schedule' : 'Save'}
         </Button>
       </div>
     </form>

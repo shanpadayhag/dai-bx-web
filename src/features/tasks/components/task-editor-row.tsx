@@ -2,26 +2,16 @@ import { CornerDownLeft } from 'lucide-react';
 import type { FormEvent } from 'react';
 import Button from '@/core/components/atoms/button';
 import Input from '@/core/components/atoms/input';
+import readFormText from '@/core/form-text';
 
 type TaskEditorRowProps = {
-  defaultName?: string;
-  defaultEstimate?: string;
-  isEstimateShown: boolean;
   placeholder: string;
   submitLabel: string;
-  onSubmitTask: (enteredName: string, estimateText: string) => void;
+  onSubmitTask: (enteredName: string) => void;
   onCancel: () => void;
 };
 
-const readEditorField = (editorForm: HTMLFormElement, fieldName: string) => {
-  const fieldValue = new FormData(editorForm).get(fieldName);
-  return typeof fieldValue === 'string' ? fieldValue : '';
-};
-
 const TaskEditorRow = ({
-  defaultName,
-  defaultEstimate,
-  isEstimateShown,
   placeholder,
   submitLabel,
   onSubmitTask,
@@ -29,8 +19,7 @@ const TaskEditorRow = ({
 }: TaskEditorRowProps) => {
   const handleSubmit = (submitEvent: FormEvent<HTMLFormElement>) => {
     submitEvent.preventDefault();
-    const editorForm = submitEvent.currentTarget;
-    onSubmitTask(readEditorField(editorForm, 'taskName'), readEditorField(editorForm, 'estimate'));
+    onSubmitTask(readFormText(new FormData(submitEvent.currentTarget), 'taskName'));
   };
 
   return (
@@ -39,32 +28,21 @@ const TaskEditorRow = ({
       onKeyDown={(keyEvent) => {
         if (keyEvent.key === 'Escape') onCancel();
       }}
-      className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-background p-1.5 pl-8 shadow-soft ring-4 ring-primary/10"
+      className="relative flex flex-wrap items-center justify-end gap-2 rounded-xl border border-primary/30 bg-background p-1.5 shadow-soft ring-4 ring-primary/10"
     >
       <Input
         name="taskName"
-        defaultValue={defaultName}
         placeholder={placeholder}
         aria-label={placeholder}
         maxLength={500}
         autoFocus
         isFullWidth={false}
-        className="h-8 min-w-[12rem] flex-1 border-0 px-1 shadow-none focus-visible:ring-0"
+        className="h-8 min-w-[12rem] flex-1 border-0 px-1.5 shadow-none focus-visible:ring-0 pointer-coarse:h-11"
       />
-      {isEstimateShown ? (
-        <Input
-          name="estimate"
-          defaultValue={defaultEstimate}
-          isFullWidth={false}
-          placeholder="Estimate"
-          aria-label="Estimate"
-          className="h-8 w-24 font-mono text-[13px]"
-        />
-      ) : null}
-      <Button variant="ghost" size="sm" onClick={onCancel}>
+      <Button variant="ghost" size="sm" className="pointer-coarse:h-11" onClick={onCancel}>
         Cancel
       </Button>
-      <Button type="submit" size="sm">
+      <Button type="submit" size="sm" className="pointer-coarse:h-11">
         {submitLabel}
         <CornerDownLeft />
       </Button>

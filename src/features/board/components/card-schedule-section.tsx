@@ -20,22 +20,27 @@ import joinClassNames from '@/core/class-names';
 import Badge from '@/core/components/atoms/badge';
 import Button from '@/core/components/atoms/button';
 import IconButton from '@/core/components/atoms/icon-button';
+import LoadFailed from '@/core/components/molecules/load-failed';
+import LoadingStatus from '@/core/components/molecules/loading-status';
 import MenuItem from '@/core/components/molecules/menu-item';
 import PopoverMenu, { MenuSeparator } from '@/core/components/molecules/popover-menu';
 import hidePopover from '@/core/popover';
 import { describeRepeatRule } from '@/core/repeat-rule';
-import { timeZonePlaceName } from '@/core/time-zone';
+import { formatClockInZone, timeZonePlaceName } from '@/core/time-zone';
+import {
+  CardSchedulesSkeleton,
+  ScheduleRunsSkeleton,
+} from '@/features/board/components/card-panel-skeletons';
 import ScheduleFormDialog from '@/features/board/components/schedule-form-dialog';
 import type BoardList from '@/features/board/entities/board-list';
 import type CardSchedule from '@/features/board/entities/card-schedule';
 import {
-  formatClock,
+  formatLocalStartClock,
   formatLocalStartDay,
   formatMinutesLength,
   formatScheduleDay,
   formatScheduleMoment,
   formatTrackedMinutes,
-  localStartClock,
 } from '@/features/board/entities/card-schedule';
 import type ScheduleRunsPage from '@/features/board/entities/schedule-runs-page';
 
@@ -74,7 +79,7 @@ const describeSchedule = (schedule: CardSchedule, calendarTimeZone: string): str
       : describeRepeatRule(schedule.repeatRule, schedule.localStart.slice(0, 10));
   const zoneText =
     schedule.timeZone === calendarTimeZone ? '' : ` ${timeZonePlaceName(schedule.timeZone)} time`;
-  return `${ruleText} · ${localStartClock(schedule.localStart)}${zoneText}`;
+  return `${ruleText} · ${formatLocalStartClock(schedule.localStart)}${zoneText}`;
 };
 
 type ScheduleRunListProps = {
@@ -106,10 +111,18 @@ const ScheduleRunList = ({
         />
         Runs
       </summary>
-      {runs.length === 0 ? (
-        <p role="status" className="mt-2 text-xs text-muted-foreground">
-          {runsPage === undefined || runsPage.isLoading ? 'Loading runs…' : 'No runs yet.'}
-        </p>
+      {runsPage?.loadError != null ? (
+        <LoadFailed
+          loadError={runsPage.loadError}
+          className="mt-2"
+          onRetry={() => onLoadRuns(scheduleId, null)}
+        />
+      ) : runs.length === 0 && (runsPage === undefined || runsPage.isLoading) ? (
+        <LoadingStatus label="Loading runs" className="mt-2">
+          <ScheduleRunsSkeleton />
+        </LoadingStatus>
+      ) : runs.length === 0 ? (
+        <p className="mt-2 text-xs text-muted-foreground">No runs yet.</p>
       ) : (
         <ul className="mt-2 grid gap-px overflow-hidden rounded-lg border border-border">
           {runs.map((scheduleRun) => {
@@ -124,7 +137,7 @@ const ScheduleRunList = ({
                   className="text-foreground tabular-nums"
                 >
                   {formatScheduleDay(scheduleRun.ranAt, calendarTimeZone)},{' '}
-                  {formatClock(scheduleRun.ranAt, calendarTimeZone)}
+                  {formatClockInZone(scheduleRun.ranAt, calendarTimeZone)}
                 </time>
                 {timingBadge === null ? null : (
                   <Badge tone={timingBadge.tone}>{timingBadge.label}</Badge>
@@ -146,6 +159,7 @@ const ScheduleRunList = ({
           size="sm"
           className="mt-1"
           disabled={runsPage.isLoading}
+          aria-busy={runsPage.isLoading}
           onClick={() => onLoadRuns(scheduleId, lastRun.ranAt)}
         >
           Show older runs
@@ -350,9 +364,9 @@ const CardScheduleSection = ({
         </Button>
       </div>
       {schedules === null ? (
-        <p role="status" className="text-[13px] text-muted-foreground">
-          Loading schedules…
-        </p>
+        <LoadingStatus label="Loading schedules">
+          <CardSchedulesSkeleton />
+        </LoadingStatus>
       ) : schedules.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">
           Nothing scheduled. Add one to move this card into a column by itself, once or on repeat.

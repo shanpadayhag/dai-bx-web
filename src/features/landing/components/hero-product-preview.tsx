@@ -19,7 +19,7 @@ const previewTasks = [
   { name: 'Design the calendar week view', isDone: false, depth: 1 },
 ] as const;
 
-const previewHours = ['15:00', '16:00', '17:00', '18:00', '19:00'] as const;
+const previewHours = ['3 PM', '4 PM', '5 PM', '6 PM', '7 PM'] as const;
 
 const HeroProductPreview = () => (
   <div className="relative mx-auto w-full max-w-5xl">
@@ -137,7 +137,7 @@ const HeroProductPreview = () => (
             >
               <div className="category-solid absolute inset-x-0 top-0 animate-track-grow overflow-hidden rounded-lg px-2 py-1.5 shadow-glow ring-2 ring-foreground/70 ring-offset-2 ring-offset-background">
                 <p className="truncate text-[11px] font-medium">Write the v3 changelog</p>
-                <p className="font-mono text-[10px] tabular-nums opacity-80">16:20 – now</p>
+                <p className="font-mono text-[10px] tabular-nums opacity-80">4:20 PM – now</p>
               </div>
             </div>
             <div className="absolute top-[150px] right-0 left-8 flex items-center">

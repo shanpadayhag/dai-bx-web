@@ -1,12 +1,15 @@
 import { useRouter } from 'next/navigation';
-import { useCallback, useMemo, useRef, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type FormEvent } from 'react';
 import { ApiError } from '@/core/api/api-error';
 import AppError from '@/core/app-error';
 import readFormText, { readFormRepeatRule } from '@/core/form-text';
 import hidePopover, { showPopover } from '@/core/popover';
 import { trackedEventCountOf, type RenameEventsAnswer } from '@/core/rename-events';
 import reportAppError from '@/core/report-app-error';
+import toAppError from '@/core/to-app-error';
 import reportMissingItem from '@/core/report-missing-item';
+import useAfterPress from '@/core/use-after-press';
+import DeleteUndone from '@/features/tasks/entities/delete-undone';
 import addTask from '@/features/tasks/actions/add-task';
 import createTaskGroup, { type GroupFormEntry } from '@/features/tasks/actions/create-task-group';
 import deleteTask from '@/features/tasks/actions/delete-task';
@@ -16,14 +19,14 @@ import findTaskGroups from '@/features/tasks/actions/find-task-groups';
 import importGroup from '@/features/tasks/actions/import-group';
 import moveTask from '@/features/tasks/actions/move-task';
 import setTaskDone from '@/features/tasks/actions/set-task-done';
-import updateTask, { readTaskEdit } from '@/features/tasks/actions/update-task';
-import updateTaskPlanning from '@/features/tasks/actions/update-task-planning';
+import updateTask from '@/features/tasks/actions/update-task';
 import updateTaskGroup from '@/features/tasks/actions/update-task-group';
 import localStorageTaskViewSource, {
   type TaskView,
 } from '@/features/tasks/data_sources/local_storage/task-view-source';
 import { readGroupImport } from '@/features/tasks/entities/group-import-preview';
-import { ALWAYS_DUE_TIMETABLE, type GroupView } from '@/features/tasks/entities/group-schedule';
+import { ALWAYS_DUE_TIMETABLE } from '@/features/tasks/entities/group-schedule';
+import { firstDueGroupId } from '@/features/tasks/entities/group-sections';
 import type {
   AffectedGroup,
   GroupTasks,
@@ -38,21 +41,26 @@ import {
   visibleGroupTasks,
 } from '@/features/tasks/entities/optimistic-group-tasks';
 import type TaskGroup from '@/features/tasks/entities/task-group';
-import { readTaskPlanning } from '@/features/tasks/entities/task-planning';
+import { placeOfDrop, type DropPlacement } from '@/features/tasks/entities/task-drop';
+import type TaskFieldChanges from '@/features/tasks/entities/task-field-changes';
+import { readEstimateMinutes, readPlanBetween } from '@/features/tasks/entities/task-field-changes';
+import type { TaskPlanning } from '@/features/tasks/entities/task-planning';
 import type TaskRecord from '@/features/tasks/entities/task-record';
 import {
   collectSubtreeIds,
   type LocalTaskChange,
 } from '@/features/tasks/entities/task-record-changes';
+import useGroupVisibility from '@/features/tasks/events/use-group-visibility';
+import usePendingDeletes from '@/features/tasks/events/use-pending-deletes';
+import useRecentTicks from '@/features/tasks/events/use-recent-ticks';
 import type useTasksStates from '@/features/tasks/states/use-tasks-states';
 
 export const NEW_GROUP_DIALOG_ID = 'new-group-dialog';
 export const GROUP_SETTINGS_DIALOG_ID = 'group-settings-dialog';
 export const DELETE_GROUP_DIALOG_ID = 'delete-group-dialog';
-export const DELETE_TASK_DIALOG_ID = 'delete-task-dialog';
+export const GROUP_ACTIONS_MENU_ID = 'group-actions-menu';
 export const TASK_ACTIONS_MENU_ID = 'task-actions-menu';
 export const MOVE_TASK_DIALOG_ID = 'move-task-dialog';
-export const TASK_PLANNING_DIALOG_ID = 'task-planning-dialog';
 export const IMPORT_GROUP_DIALOG_ID = 'import-group-dialog';
 export const RENAME_TASK_EVENTS_DIALOG_ID = 'rename-task-events-dialog';
 const MAX_IMPORT_FILE_BYTES = 1024 * 1024;
@@ -83,21 +91,23 @@ const countSiblings = (
   ).length;
 
 const pickStartingGroupId = (taskGroups: readonly TaskGroup[]) => {
-  const isKnownGroup = (taskGroupId: string | null) =>
-    taskGroupId !== null && taskGroups.some((taskGroup) => taskGroup.id === taskGroupId);
+  const findGroup = (taskGroupId: string | null) =>
+    taskGroups.find((taskGroup) => taskGroup.id === taskGroupId);
   const addressedGroupId = new URLSearchParams(window.location.search).get(GROUP_QUERY_NAME);
-  if (isKnownGroup(addressedGroupId)) return addressedGroupId;
+  if (findGroup(addressedGroupId) !== undefined) return addressedGroupId;
   const lastTaskGroupId = localStorageTaskViewSource.findLastTaskGroupId();
-  if (isKnownGroup(lastTaskGroupId)) return lastTaskGroupId;
-  return taskGroups[0]?.id ?? null;
+  if (findGroup(lastTaskGroupId)?.hidden === false) return lastTaskGroupId;
+  return firstDueGroupId(taskGroups);
 };
 
 const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
   const {
     taskGroups,
     selectedTaskGroupId,
-    deleteTargetTaskId,
     optimisticGroupTasks,
+    actionsTargetGroupId,
+    detailsTaskId,
+    taskView,
     movingTaskId,
     moveDialogGroupId,
     moveDialogRecords,
@@ -107,27 +117,41 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
     setSelectedTaskGroupId,
     setOptimisticGroupTasks,
     setTaskView,
-    setGroupView,
+    setGroupLoadError,
+    setIsGroupListCollapsed,
+    setIsNotDueOpen,
+    setActionsTargetGroupId,
+    setRecentlyTickedIds,
+    setDetailsTaskId,
+    setDetailsError,
     setCollapsedTaskIds,
     setHighlightedTaskId,
-    setEditingTaskId,
     pendingTaskRename,
     setPendingTaskRename,
     setAddingSubtaskToId,
-    setDeleteTargetTaskId,
     setSubmittingDialogId,
     setActionsTargetTaskId,
     setMovingTaskId,
-    planningTaskId,
-    setPlanningTaskId,
     setMoveDialogGroupId,
     setMoveDialogRecords,
     setMoveDialogTargets,
+    setMoveTargetsLoadError,
     setGroupImportReading,
     setNow,
   } = states;
   const router = useRouter();
   const lastWriteIdRef = useRef(0);
+  const lastTargetsLoadIdRef = useRef(0);
+  const lastGroupLoadIdRef = useRef(0);
+  const openGroupIdRef = useRef<string | null>(null);
+  const detailsTaskIdRef = useRef<string | null>(null);
+  const runAfterPress = useAfterPress();
+  const { rememberTicks, forgetTicks } = useRecentTicks(setRecentlyTickedIds);
+  const { waitForUndo, sendPendingDeletes, dropPendingDeletes } = usePendingDeletes();
+
+  useEffect(() => {
+    detailsTaskIdRef.current = detailsTaskId;
+  }, [detailsTaskId]);
 
   const refreshSidebarCounts = useCallback(
     (groupTasks: GroupTasks) =>
@@ -147,33 +171,65 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
     [setTaskGroups],
   );
 
-  const openTaskGroup = useCallback(
-    async (taskGroupId: string | null) => {
+  const startOpeningGroup = useCallback(
+    (taskGroupId: string | null) => {
+      sendPendingDeletes(false);
+      lastGroupLoadIdRef.current += 1;
+      openGroupIdRef.current = taskGroupId;
       setSelectedTaskGroupId(taskGroupId);
       setOptimisticGroupTasks(null);
-      setEditingTaskId(null);
+      setGroupLoadError(null);
+      setDetailsTaskId(null);
       setAddingSubtaskToId(null);
       setCollapsedTaskIds(new Set());
+      if (taskGroupId !== null) localStorageTaskViewSource.saveLastTaskGroupId(taskGroupId);
+      return lastGroupLoadIdRef.current;
+    },
+    [
+      sendPendingDeletes,
+      setAddingSubtaskToId,
+      setCollapsedTaskIds,
+      setDetailsTaskId,
+      setGroupLoadError,
+      setOptimisticGroupTasks,
+      setSelectedTaskGroupId,
+    ],
+  );
+
+  const openTaskGroup = useCallback(
+    async (taskGroupId: string | null) => {
+      const groupLoadId = startOpeningGroup(taskGroupId);
       if (taskGroupId === null) return null;
-      localStorageTaskViewSource.saveLastTaskGroupId(taskGroupId);
       try {
         const loadedGroupTasks = await findGroupTasks(taskGroupId);
+        if (groupLoadId !== lastGroupLoadIdRef.current) return null;
         setOptimisticGroupTasks(startOptimisticGroupTasks(loadedGroupTasks));
         refreshSidebarCounts(loadedGroupTasks);
         return loadedGroupTasks;
       } catch (loadError) {
-        reportAppError(loadError);
+        const groupError = toAppError(loadError);
+        if (groupLoadId === lastGroupLoadIdRef.current) setGroupLoadError(groupError);
         return null;
       }
     },
-    [
-      refreshSidebarCounts,
-      setAddingSubtaskToId,
-      setCollapsedTaskIds,
-      setEditingTaskId,
-      setOptimisticGroupTasks,
-      setSelectedTaskGroupId,
-    ],
+    [refreshSidebarCounts, setGroupLoadError, setOptimisticGroupTasks, startOpeningGroup],
+  );
+
+  const showGroupInAddress = useCallback(
+    (taskGroupId: string | null) =>
+      router.replace(
+        taskGroupId === null ? TASKS_PATH : `${TASKS_PATH}?${GROUP_QUERY_NAME}=${taskGroupId}`,
+        { scroll: false },
+      ),
+    [router],
+  );
+
+  const goToTaskGroup = useCallback(
+    async (taskGroupId: string | null) => {
+      showGroupInAddress(taskGroupId);
+      await openTaskGroup(taskGroupId);
+    },
+    [openTaskGroup, showGroupInAddress],
   );
 
   const handleLoadPage = useCallback(async () => {
@@ -181,7 +237,8 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
     setNow(new Date());
     const rememberedTaskView = localStorageTaskViewSource.findTaskView();
     setTaskView(rememberedTaskView);
-    setGroupView(localStorageTaskViewSource.findGroupView());
+    setIsGroupListCollapsed(localStorageTaskViewSource.findIsGroupListCollapsed());
+    setIsNotDueOpen(localStorageTaskViewSource.findIsNotDueOpen());
     const addressedTaskId = new URLSearchParams(window.location.search).get(TASK_QUERY_NAME);
     try {
       const loadedTaskGroups = await findTaskGroups();
@@ -189,12 +246,7 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
       const startingGroupId = pickStartingGroupId(loadedTaskGroups);
       const loadedGroupTasks = await openTaskGroup(startingGroupId);
       if (addressedTaskId === null) return;
-      router.replace(
-        startingGroupId === null
-          ? TASKS_PATH
-          : `${TASKS_PATH}?${GROUP_QUERY_NAME}=${startingGroupId}`,
-        { scroll: false },
-      );
+      showGroupInAddress(startingGroupId);
       const addressedTask = loadedGroupTasks?.tasks.find(
         (taskRecord) => taskRecord.id === addressedTaskId,
       );
@@ -210,13 +262,14 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
     }
   }, [
     openTaskGroup,
-    router,
-    setGroupView,
     setHighlightedTaskId,
+    setIsGroupListCollapsed,
+    setIsNotDueOpen,
     setNow,
     setPageLoadError,
     setTaskGroups,
     setTaskView,
+    showGroupInAddress,
   ]);
 
   const handleClearTaskHighlight = useCallback(
@@ -227,10 +280,41 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
   const handleSelectTaskGroup = useCallback(
     (taskGroupId: string) => {
       if (taskGroupId === selectedTaskGroupId) return;
-      router.replace(`${TASKS_PATH}?${GROUP_QUERY_NAME}=${taskGroupId}`, { scroll: false });
-      void openTaskGroup(taskGroupId);
+      void goToTaskGroup(taskGroupId);
     },
-    [openTaskGroup, router, selectedTaskGroupId],
+    [goToTaskGroup, selectedTaskGroupId],
+  );
+
+  const handleRetryGroup = useCallback(
+    () => void openTaskGroup(selectedTaskGroupId),
+    [openTaskGroup, selectedTaskGroupId],
+  );
+
+  const handleOpenGroup = useCallback(
+    (taskGroupId: string | null) => void goToTaskGroup(taskGroupId),
+    [goToTaskGroup],
+  );
+  const { handleHideGroup, handleShowGroup } = useGroupVisibility({
+    taskGroups,
+    selectedTaskGroupId,
+    setTaskGroups,
+    onOpenGroup: handleOpenGroup,
+  });
+
+  const handleSetGroupListCollapsed = useCallback(
+    (isCollapsed: boolean) => {
+      setIsGroupListCollapsed(isCollapsed);
+      localStorageTaskViewSource.saveIsGroupListCollapsed(isCollapsed);
+    },
+    [setIsGroupListCollapsed],
+  );
+
+  const handleSetNotDueOpen = useCallback(
+    (isOpen: boolean) => {
+      setIsNotDueOpen(isOpen);
+      localStorageTaskViewSource.saveIsNotDueOpen(isOpen);
+    },
+    [setIsNotDueOpen],
   );
 
   const applyAffectedGroups = useCallback(
@@ -255,7 +339,11 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
   );
 
   const runTaskWrite = useCallback(
-    async (localChange: LocalTaskChange, sendWrite: () => Promise<GroupTasks>) => {
+    async (
+      localChange: LocalTaskChange,
+      sendWrite: () => Promise<GroupTasks>,
+      onFail: (writeError: unknown) => void = reportAppError,
+    ) => {
       lastWriteIdRef.current += 1;
       const writeId = lastWriteIdRef.current;
       setOptimisticGroupTasks((currentState) =>
@@ -263,21 +351,23 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
       );
       try {
         const answeredGroupTasks = await sendWrite();
+        refreshSidebarCounts(answeredGroupTasks);
+        if (openGroupIdRef.current !== answeredGroupTasks.group.id) return;
+        lastGroupLoadIdRef.current += 1;
+        setGroupLoadError(null);
         setOptimisticGroupTasks((currentState) =>
-          currentState === null ||
-          currentState.confirmedGroupTasks.group.id !== answeredGroupTasks.group.id
-            ? currentState
+          currentState === null
+            ? startOptimisticGroupTasks(answeredGroupTasks)
             : confirmWrite(currentState, writeId, answeredGroupTasks),
         );
-        refreshSidebarCounts(answeredGroupTasks);
       } catch (writeError) {
         setOptimisticGroupTasks((currentState) =>
           currentState === null ? currentState : failWrite(currentState, writeId),
         );
-        reportAppError(writeError);
+        onFail(writeError);
       }
     },
-    [refreshSidebarCounts, setOptimisticGroupTasks],
+    [refreshSidebarCounts, setGroupLoadError, setOptimisticGroupTasks],
   );
 
   const handleAddTask = useCallback(
@@ -313,101 +403,143 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
     [runTaskWrite, selectedTaskGroupId, setAddingSubtaskToId, setCollapsedTaskIds],
   );
 
-  const saveTaskEdit = useCallback(
-    (taskId: string, enteredName: string, estimateText: string, renameEvents: boolean) => {
-      const taskEdit = readTaskEdit(enteredName, estimateText);
-      void runTaskWrite(
-        {
-          kind: 'update',
-          taskId,
-          taskName: taskEdit.taskName,
-          estimateMinutes: taskEdit.estimateMinutes,
-        },
-        () => updateTask({ taskId, taskName: enteredName, estimateText, renameEvents }),
-      );
-    },
-    [runTaskWrite],
+  const shownTaskRecords = useMemo(
+    () => (optimisticGroupTasks === null ? [] : visibleGroupTasks(optimisticGroupTasks).tasks),
+    [optimisticGroupTasks],
   );
 
-  const handleSaveTaskEdit = useCallback(
-    (taskId: string, enteredName: string, estimateText: string, isTaskRunning: boolean) => {
-      try {
-        const taskEdit = readTaskEdit(enteredName, estimateText);
-        setEditingTaskId(null);
-        const editedRecord = optimisticGroupTasks?.confirmedGroupTasks.tasks.find(
-          (taskRecord) => taskRecord.id === taskId,
-        );
-        const eventCount =
-          editedRecord === undefined
-            ? 0
-            : trackedEventCountOf(editedRecord.trackedEventCount, isTaskRunning);
-        if (
-          editedRecord !== undefined &&
-          eventCount > 0 &&
-          taskEdit.taskName !== editedRecord.name
-        ) {
-          setPendingTaskRename({
-            taskId,
-            enteredName,
-            estimateText,
-            renameRequest: {
-              eventCount,
-              previousName: editedRecord.name,
-              nextName: taskEdit.taskName,
-            },
-          });
-          showPopover(RENAME_TASK_EVENTS_DIALOG_ID);
-          return;
-        }
-        saveTaskEdit(taskId, enteredName, estimateText, false);
-      } catch (editError) {
-        reportAppError(editError);
-      }
+  const saveTaskChanges = useCallback(
+    (taskId: string, taskChanges: TaskFieldChanges, renameEvents?: boolean) => {
+      setDetailsError(null);
+      void runTaskWrite(
+        { kind: 'update', taskId, taskChanges },
+        () => updateTask({ taskId, taskChanges, renameEvents }),
+        (saveError) => {
+          if (detailsTaskIdRef.current === taskId) setDetailsError(toAppError(saveError));
+          else reportAppError(saveError);
+        },
+      );
     },
-    [optimisticGroupTasks, saveTaskEdit, setEditingTaskId, setPendingTaskRename],
+    [runTaskWrite, setDetailsError],
+  );
+
+  const handleSaveTaskName = useCallback(
+    (taskId: string, enteredName: string, isTaskRunning: boolean) => {
+      const nextName = enteredName.trim();
+      const editedRecord = shownTaskRecords.find((taskRecord) => taskRecord.id === taskId);
+      if (editedRecord === undefined || nextName === '' || nextName === editedRecord.name) return;
+      const eventCount = trackedEventCountOf(editedRecord.trackedEventCount, isTaskRunning);
+      if (eventCount === 0) {
+        saveTaskChanges(taskId, { name: nextName }, false);
+        return;
+      }
+      setPendingTaskRename({
+        taskId,
+        renameRequest: { eventCount, previousName: editedRecord.name, nextName },
+      });
+      runAfterPress(() => showPopover(RENAME_TASK_EVENTS_DIALOG_ID));
+    },
+    [runAfterPress, saveTaskChanges, setPendingTaskRename, shownTaskRecords],
   );
 
   const handleAnswerTaskRename = useCallback(
     (renameAnswer: RenameEventsAnswer) => {
       setPendingTaskRename(null);
       if (pendingTaskRename === null || renameAnswer === 'cancel') return;
-      saveTaskEdit(
+      saveTaskChanges(
         pendingTaskRename.taskId,
-        pendingTaskRename.enteredName,
-        pendingTaskRename.estimateText,
+        { name: pendingTaskRename.renameRequest.nextName },
         renameAnswer === 'rename-all',
       );
     },
-    [pendingTaskRename, saveTaskEdit, setPendingTaskRename],
+    [pendingTaskRename, saveTaskChanges, setPendingTaskRename],
   );
+
+  const handleSaveTaskEstimate = useCallback(
+    (taskId: string, estimateText: string) => {
+      try {
+        const estimateMinutes = readEstimateMinutes(estimateText);
+        const editedRecord = shownTaskRecords.find((taskRecord) => taskRecord.id === taskId);
+        if (editedRecord === undefined || editedRecord.estimateMinutes === estimateMinutes) return;
+        saveTaskChanges(taskId, { estimateMinutes });
+      } catch (estimateError) {
+        setDetailsError(toAppError(estimateError));
+      }
+    },
+    [saveTaskChanges, setDetailsError, shownTaskRecords],
+  );
+
+  const handleSaveTaskPlanning = useCallback(
+    (taskId: string, planningChanges: Partial<TaskPlanning>) =>
+      saveTaskChanges(taskId, planningChanges),
+    [saveTaskChanges],
+  );
+
+  const handleSavePlanBetween = useCallback(
+    (taskId: string, windowStart: string, windowEnd: string) => {
+      try {
+        saveTaskChanges(taskId, { planBetween: readPlanBetween(windowStart, windowEnd) });
+      } catch (windowError) {
+        setDetailsError(toAppError(windowError));
+      }
+    },
+    [saveTaskChanges, setDetailsError],
+  );
+
+  const handleOpenTaskDetails = useCallback(
+    (taskId: string) => {
+      if (taskId.startsWith(PENDING_TASK_ID_PREFIX)) return;
+      hidePopover(TASK_ACTIONS_MENU_ID);
+      setDetailsError(null);
+      setDetailsTaskId(taskId);
+    },
+    [setDetailsError, setDetailsTaskId],
+  );
+
+  const handleCloseTaskDetails = useCallback(() => {
+    setDetailsError(null);
+    setDetailsTaskId(null);
+  }, [setDetailsError, setDetailsTaskId]);
 
   const handleToggleTaskDone = useCallback(
     (taskId: string, isDone: boolean) => {
       if (taskId.startsWith(PENDING_TASK_ID_PREFIX)) return;
+      const subtreeIds = collectSubtreeIds(shownTaskRecords, taskId);
+      if (isDone && taskView === 'open') {
+        rememberTicks(
+          shownTaskRecords
+            .filter((taskRecord) => subtreeIds.has(taskRecord.id) && !taskRecord.isDone)
+            .map((taskRecord) => taskRecord.id),
+        );
+      }
+      if (!isDone) forgetTicks([taskId]);
       void runTaskWrite({ kind: isDone ? 'complete' : 'reopen', taskId }, () =>
         setTaskDone({ taskId, isDone }),
       );
     },
-    [runTaskWrite],
+    [forgetTicks, rememberTicks, runTaskWrite, shownTaskRecords, taskView],
   );
 
-  const handleRequestDeleteTask = useCallback(
+  const handleDeleteTask = useCallback(
     (taskId: string) => {
       hidePopover(TASK_ACTIONS_MENU_ID);
-      setDeleteTargetTaskId(taskId);
-      showPopover(DELETE_TASK_DIALOG_ID);
+      const deletedRecord = shownTaskRecords.find((taskRecord) => taskRecord.id === taskId);
+      if (deletedRecord === undefined || taskId.startsWith(PENDING_TASK_ID_PREFIX)) return;
+      handleCloseTaskDetails();
+      const subtaskCount = collectSubtreeIds(shownTaskRecords, taskId).size - 1;
+      void runTaskWrite(
+        { kind: 'delete', taskId },
+        async () => {
+          const outlivesPage = await waitForUndo(taskId, deletedRecord.name, subtaskCount);
+          return deleteTask({ taskId, outlivesPage });
+        },
+        (deleteError) => {
+          if (!(deleteError instanceof DeleteUndone)) reportAppError(deleteError);
+        },
+      );
     },
-    [setDeleteTargetTaskId],
+    [handleCloseTaskDetails, runTaskWrite, shownTaskRecords, waitForUndo],
   );
-
-  const handleConfirmDeleteTask = useCallback(() => {
-    if (deleteTargetTaskId === null) return;
-    hidePopover(DELETE_TASK_DIALOG_ID);
-    setDeleteTargetTaskId(null);
-    void runTaskWrite({ kind: 'delete', taskId: deleteTargetTaskId }, () =>
-      deleteTask(deleteTargetTaskId),
-    );
-  }, [deleteTargetTaskId, runTaskWrite, setDeleteTargetTaskId]);
 
   const handleToggleTaskExpanded = useCallback(
     (taskId: string) =>
@@ -428,37 +560,26 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
     [setTaskView],
   );
 
-  const handleChooseGroupView = useCallback(
-    (chosenGroupView: GroupView) => {
-      setGroupView(chosenGroupView);
-      localStorageTaskViewSource.saveGroupView(chosenGroupView);
-    },
-    [setGroupView],
-  );
-
-  const handleStartEditingTask = useCallback(
-    (taskId: string) => {
-      setAddingSubtaskToId(null);
-      setEditingTaskId(taskId);
-    },
-    [setAddingSubtaskToId, setEditingTaskId],
-  );
-
   const handleStartAddingSubtask = useCallback(
     (taskId: string) => {
-      setEditingTaskId(null);
+      setDetailsTaskId(null);
       setAddingSubtaskToId(taskId);
       setCollapsedTaskIds(
         (currentIds) => new Set([...currentIds].filter((collapsedId) => collapsedId !== taskId)),
       );
     },
-    [setAddingSubtaskToId, setCollapsedTaskIds, setEditingTaskId],
+    [setAddingSubtaskToId, setCollapsedTaskIds, setDetailsTaskId],
   );
 
-  const handleCancelTaskEditor = useCallback(() => {
-    setEditingTaskId(null);
-    setAddingSubtaskToId(null);
-  }, [setAddingSubtaskToId, setEditingTaskId]);
+  const handleCancelTaskEditor = useCallback(
+    () => setAddingSubtaskToId(null),
+    [setAddingSubtaskToId],
+  );
+
+  const handleOpenGroupActions = useCallback(
+    (taskGroupId: string) => setActionsTargetGroupId(taskGroupId),
+    [setActionsTargetGroupId],
+  );
 
   const submitGroupDialog = useCallback(
     async (dialogId: string, saveGroup: () => Promise<void>) => {
@@ -483,23 +604,20 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
         const createdTaskGroup = await createTaskGroup(readGroupForm(newGroupForm));
         setTaskGroups((currentTaskGroups) => [createdTaskGroup, ...(currentTaskGroups ?? [])]);
         newGroupForm.reset();
-        router.replace(`${TASKS_PATH}?${GROUP_QUERY_NAME}=${createdTaskGroup.id}`, {
-          scroll: false,
-        });
-        await openTaskGroup(createdTaskGroup.id);
+        await goToTaskGroup(createdTaskGroup.id);
       });
     },
-    [openTaskGroup, router, setTaskGroups, submitGroupDialog],
+    [goToTaskGroup, setTaskGroups, submitGroupDialog],
   );
 
   const handleSubmitGroupSettings = useCallback(
     async (submitEvent: FormEvent<HTMLFormElement>) => {
       submitEvent.preventDefault();
-      if (selectedTaskGroupId === null) return;
+      if (actionsTargetGroupId === null) return;
       const settingsForm = submitEvent.currentTarget;
       await submitGroupDialog(GROUP_SETTINGS_DIALOG_ID, async () => {
         const updatedTaskGroup = await updateTaskGroup({
-          taskGroupId: selectedTaskGroupId,
+          taskGroupId: actionsTargetGroupId,
           ...readGroupForm(settingsForm),
         });
         setTaskGroups((currentTaskGroups) =>
@@ -508,7 +626,7 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
           ),
         );
         setOptimisticGroupTasks((currentState) =>
-          currentState === null
+          currentState === null || currentState.confirmedGroupTasks.group.id !== updatedTaskGroup.id
             ? currentState
             : {
                 ...currentState,
@@ -523,33 +641,30 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
         );
       });
     },
-    [selectedTaskGroupId, setOptimisticGroupTasks, setTaskGroups, submitGroupDialog],
+    [actionsTargetGroupId, setOptimisticGroupTasks, setTaskGroups, submitGroupDialog],
   );
 
   const handleConfirmDeleteGroup = useCallback(async () => {
-    if (selectedTaskGroupId === null) return;
+    if (actionsTargetGroupId === null) return;
     await submitGroupDialog(DELETE_GROUP_DIALOG_ID, async () => {
-      await deleteTaskGroup(selectedTaskGroupId);
+      await deleteTaskGroup(actionsTargetGroupId);
       hidePopover(GROUP_SETTINGS_DIALOG_ID);
       const remainingTaskGroups = (taskGroups ?? []).filter(
-        (taskGroup) => taskGroup.id !== selectedTaskGroupId,
+        (taskGroup) => taskGroup.id !== actionsTargetGroupId,
       );
       setTaskGroups(remainingTaskGroups);
-      const nextTaskGroupId = remainingTaskGroups[0]?.id ?? null;
-      router.replace(
-        nextTaskGroupId === null
-          ? TASKS_PATH
-          : `${TASKS_PATH}?${GROUP_QUERY_NAME}=${nextTaskGroupId}`,
-        { scroll: false },
-      );
-      await openTaskGroup(nextTaskGroupId);
+      if (actionsTargetGroupId !== openGroupIdRef.current) return;
+      dropPendingDeletes();
+      await goToTaskGroup(firstDueGroupId(remainingTaskGroups));
     });
-  }, [openTaskGroup, router, selectedTaskGroupId, setTaskGroups, submitGroupDialog, taskGroups]);
-
-  const shownTaskRecords = useMemo(
-    () => (optimisticGroupTasks === null ? [] : visibleGroupTasks(optimisticGroupTasks).tasks),
-    [optimisticGroupTasks],
-  );
+  }, [
+    actionsTargetGroupId,
+    dropPendingDeletes,
+    goToTaskGroup,
+    setTaskGroups,
+    submitGroupDialog,
+    taskGroups,
+  ]);
 
   const sendMove = useCallback(
     (taskId: string, targetGroupId: string, parentTaskId: string | null, position: number) => {
@@ -589,12 +704,21 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
   );
 
   const handleDropTask = useCallback(
-    (draggedTaskId: string, targetTaskId: string) => {
-      if (draggedTaskId === targetTaskId || selectedTaskGroupId === null) return;
-      const targetRecord = shownTaskRecords.find((taskRecord) => taskRecord.id === targetTaskId);
-      if (targetRecord === undefined) return;
-      if (collectSubtreeIds(shownTaskRecords, draggedTaskId).has(targetTaskId)) return;
-      sendMove(draggedTaskId, selectedTaskGroupId, targetRecord.parentId, targetRecord.position);
+    (
+      draggedTaskId: string,
+      targetTaskId: string,
+      placement: DropPlacement,
+      isTargetExpanded: boolean,
+    ) => {
+      const taskDrop = placeOfDrop({
+        taskRecords: shownTaskRecords,
+        draggedTaskId,
+        targetTaskId,
+        placement,
+        isTargetExpanded,
+      });
+      if (taskDrop === null || selectedTaskGroupId === null) return;
+      sendMove(draggedTaskId, selectedTaskGroupId, taskDrop.parentId, taskDrop.position);
     },
     [selectedTaskGroupId, sendMove, shownTaskRecords],
   );
@@ -602,6 +726,8 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
   const handleOpenMoveDialog = useCallback(
     (taskId: string) => {
       hidePopover(TASK_ACTIONS_MENU_ID);
+      lastTargetsLoadIdRef.current += 1;
+      setMoveTargetsLoadError(null);
       setMovingTaskId(taskId);
       setMoveDialogGroupId(selectedTaskGroupId);
       setMoveDialogRecords(shownTaskRecords);
@@ -613,6 +739,7 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
       setMoveDialogGroupId,
       setMoveDialogRecords,
       setMoveDialogTargets,
+      setMoveTargetsLoadError,
       setMovingTaskId,
       shownTaskRecords,
     ],
@@ -620,6 +747,9 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
 
   const handleChooseMoveGroup = useCallback(
     async (chosenTaskGroupId: string) => {
+      lastTargetsLoadIdRef.current += 1;
+      const targetsLoadId = lastTargetsLoadIdRef.current;
+      setMoveTargetsLoadError(null);
       setMoveDialogGroupId(chosenTaskGroupId);
       if (chosenTaskGroupId === selectedTaskGroupId) {
         setMoveDialogRecords(shownTaskRecords);
@@ -630,10 +760,12 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
       setMoveDialogTargets(null);
       try {
         const chosenGroupTasks = await findGroupTasks(chosenTaskGroupId);
+        if (targetsLoadId !== lastTargetsLoadIdRef.current) return;
         setMoveDialogRecords(chosenGroupTasks.tasks);
         setMoveDialogTargets(buildMoveTargets(chosenGroupTasks.tasks, null));
       } catch (loadError) {
-        reportAppError(loadError);
+        const targetsError = toAppError(loadError);
+        if (targetsLoadId === lastTargetsLoadIdRef.current) setMoveTargetsLoadError(targetsError);
       }
     },
     [
@@ -642,6 +774,7 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
       setMoveDialogGroupId,
       setMoveDialogRecords,
       setMoveDialogTargets,
+      setMoveTargetsLoadError,
       shownTaskRecords,
     ],
   );
@@ -664,40 +797,6 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
       setMovingTaskId(null);
     },
     [moveDialogGroupId, moveDialogRecords, movingTaskId, sendMove, setMovingTaskId],
-  );
-
-  const handleOpenPlanningDialog = useCallback(
-    (taskId: string) => {
-      hidePopover(TASK_ACTIONS_MENU_ID);
-      setPlanningTaskId(taskId);
-      showPopover(TASK_PLANNING_DIALOG_ID);
-    },
-    [setPlanningTaskId],
-  );
-
-  const handleSubmitTaskPlanning = useCallback(
-    (submitEvent: FormEvent<HTMLFormElement>) => {
-      submitEvent.preventDefault();
-      if (planningTaskId === null) return;
-      const planningFormData = new FormData(submitEvent.currentTarget);
-      try {
-        const taskPlanning = readTaskPlanning({
-          priority: readFormText(planningFormData, 'priority'),
-          dueDate: readFormText(planningFormData, 'dueDate'),
-          dueTime: readFormText(planningFormData, 'dueTime'),
-          windowStart: readFormText(planningFormData, 'windowStart'),
-          windowEnd: readFormText(planningFormData, 'windowEnd'),
-        });
-        hidePopover(TASK_PLANNING_DIALOG_ID);
-        void runTaskWrite({ kind: 'update', taskId: planningTaskId, planning: taskPlanning }, () =>
-          updateTaskPlanning(planningTaskId, taskPlanning),
-        );
-        setPlanningTaskId(null);
-      } catch (planningError) {
-        reportAppError(planningError);
-      }
-    },
-    [planningTaskId, runTaskWrite, setPlanningTaskId],
   );
 
   const handleChooseImportFile = useCallback(
@@ -729,6 +828,7 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
         const importedGroupTasks = await importGroup(groupImportReading.importFile);
         const importedTaskGroup: TaskGroup = {
           ...importedGroupTasks.group,
+          hidden: false,
           shows: null,
           unchecks: null,
           timetable: ALWAYS_DUE_TIMETABLE,
@@ -736,13 +836,9 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
           taskCount: importedGroupTasks.tasks.length,
         };
         setTaskGroups((currentTaskGroups) => [importedTaskGroup, ...(currentTaskGroups ?? [])]);
-        router.replace(`${TASKS_PATH}?${GROUP_QUERY_NAME}=${importedTaskGroup.id}`, {
-          scroll: false,
-        });
-        setSelectedTaskGroupId(importedTaskGroup.id);
-        localStorageTaskViewSource.saveLastTaskGroupId(importedTaskGroup.id);
+        showGroupInAddress(importedTaskGroup.id);
+        startOpeningGroup(importedTaskGroup.id);
         setOptimisticGroupTasks(startOptimisticGroupTasks(importedGroupTasks));
-        setCollapsedTaskIds(new Set());
         setGroupImportReading(null);
         hidePopover(IMPORT_GROUP_DIALOG_ID);
       } catch (importError) {
@@ -767,13 +863,12 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
     },
     [
       groupImportReading,
-      router,
-      setCollapsedTaskIds,
       setGroupImportReading,
       setOptimisticGroupTasks,
-      setSelectedTaskGroupId,
       setSubmittingDialogId,
       setTaskGroups,
+      showGroupInAddress,
+      startOpeningGroup,
     ],
   );
 
@@ -805,6 +900,19 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
   }, [handleApplyFinishedGroupTasks, selectedTaskGroupId, setNow, setTaskGroups]);
 
   return {
+    handleRetryGroup,
+    handleHideGroup,
+    handleShowGroup,
+    handleSetGroupListCollapsed,
+    handleSetNotDueOpen,
+    handleOpenGroupActions,
+    handleOpenTaskDetails,
+    handleCloseTaskDetails,
+    handleSaveTaskName,
+    handleSaveTaskEstimate,
+    handleSaveTaskPlanning,
+    handleSavePlanBetween,
+    handleDeleteTask,
     handleClearTaskHighlight,
     handleRefreshTimetables,
     handleApplyFinishedGroupTasks,
@@ -814,22 +922,15 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
     handleOpenMoveDialog,
     handleChooseMoveGroup,
     handleSubmitMove,
-    handleOpenPlanningDialog,
-    handleSubmitTaskPlanning,
     handleChooseImportFile,
     handleSubmitImport,
     handleLoadPage,
     handleSelectTaskGroup,
     handleAddTask,
-    handleSaveTaskEdit,
     handleAnswerTaskRename,
     handleToggleTaskDone,
-    handleRequestDeleteTask,
-    handleConfirmDeleteTask,
     handleToggleTaskExpanded,
     handleChooseTaskView,
-    handleChooseGroupView,
-    handleStartEditingTask,
     handleStartAddingSubtask,
     handleCancelTaskEditor,
     handleSubmitNewGroup,

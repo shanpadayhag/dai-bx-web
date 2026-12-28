@@ -9,10 +9,11 @@ import { SignedInUserContext } from '@/features/auth/states/signed-in-user-conte
 import useSessionGateStates from '@/features/auth/states/use-session-gate-states';
 
 type SessionGateProps = {
+  openingScreen: ReactNode;
   children: ReactNode;
 };
 
-const SessionGate = ({ children }: SessionGateProps) => {
+const SessionGate = ({ openingScreen, children }: SessionGateProps) => {
   const states = useSessionGateStates();
   const events = useSessionGateEvents(states);
   const { handleCheckSession, handleSignedOut, handleProfileChanged } = events;
@@ -38,12 +39,15 @@ const SessionGate = ({ children }: SessionGateProps) => {
       </SignedInUserContext.Provider>
     );
   }
-  return (
-    <SessionCheckScreen
-      sessionCheckError={states.sessionCheckStatus === 'failed' ? states.sessionCheckError : null}
-      onRetry={() => void handleCheckSession()}
-    />
-  );
+  if (states.sessionCheckStatus === 'failed' && states.sessionCheckError !== null) {
+    return (
+      <SessionCheckScreen
+        sessionCheckError={states.sessionCheckError}
+        onRetry={() => void handleCheckSession()}
+      />
+    );
+  }
+  return openingScreen;
 };
 
 export default SessionGate;

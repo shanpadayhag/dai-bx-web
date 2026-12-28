@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import {
   cardScheduleFromRecord,
+  formatLocalStartClock,
   formatLocalStartDay,
   formatScheduleDay,
   formatScheduleMoment,
-  localStartClock,
   scheduleRunFromRecord,
 } from '@/features/board/entities/card-schedule';
 
@@ -64,7 +64,7 @@ describe('schedule times', () => {
 
   test('a moment this week names its weekday in the zone', () => {
     expect(formatScheduleMoment(new Date('2026-11-09T10:00:00Z'), now, 'Asia/Manila')).toBe(
-      'Mon 18:00',
+      'Mon 6:00 PM',
     );
   });
 
@@ -72,8 +72,8 @@ describe('schedule times', () => {
     expect(formatScheduleDay(new Date('2026-11-09T20:00:00Z'), 'Asia/Manila')).toBe('Tue 10 Nov');
   });
 
-  test('the local start reads as written', () => {
+  test('the local start reads in 12-hour time', () => {
     expect(formatLocalStartDay('2026-11-25T18:00')).toBe('Wed 25 Nov');
-    expect(localStartClock('2026-11-25T18:00')).toBe('18:00');
+    expect(formatLocalStartClock('2026-11-25T18:00')).toBe('6:00 PM');
   });
 });

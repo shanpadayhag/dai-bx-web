@@ -1,25 +1,24 @@
 import { useCallback } from 'react';
 import reportAppError from '@/core/report-app-error';
+import toAppError from '@/core/to-app-error';
 import findActivity from '@/features/activity/actions/find-activity';
 import type useActivityStates from '@/features/activity/states/use-activity-states';
 
 const ACTIVITY_PAGE_SIZE = 50;
 
 const useActivityEvents = (states: ReturnType<typeof useActivityStates>) => {
-  const { nextCursor, setActivityEntries, setNextCursor, setIsLoadingMore, setHasLoadError } =
-    states;
+  const { nextCursor, setActivityEntries, setNextCursor, setIsLoadingMore, setLoadError } = states;
 
   const handleLoadFirstPage = useCallback(async () => {
+    setLoadError(null);
     try {
       const activityPage = await findActivity({ limit: ACTIVITY_PAGE_SIZE });
       setActivityEntries(activityPage.entries);
       setNextCursor(activityPage.nextCursor);
-      setHasLoadError(false);
     } catch (loadError) {
-      setHasLoadError(true);
-      reportAppError(loadError);
+      setLoadError(toAppError(loadError));
     }
-  }, [setActivityEntries, setHasLoadError, setNextCursor]);
+  }, [setActivityEntries, setLoadError, setNextCursor]);
 
   const handleLoadMore = useCallback(async () => {
     if (nextCursor === null) return;

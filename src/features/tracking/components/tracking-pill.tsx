@@ -10,8 +10,9 @@ const ELAPSED_TICK_MILLIS = 1_000;
 
 const TrackingPill = () => {
   const { runningItems, handleOpenFinish } = useTracking();
+  const shownItems = runningItems ?? [];
   const [now, setNow] = useState(() => new Date());
-  const isRunning = runningItems.length > 0;
+  const isRunning = shownItems.length > 0;
 
   useEffect(() => {
     if (!isRunning) return;
@@ -23,13 +24,13 @@ const TrackingPill = () => {
     <>
       <RunningPill
         runningListId={RUNNING_LIST_ID}
-        runningItems={runningItems}
+        runningItems={shownItems}
         now={now}
         onFinish={handleOpenFinish}
       />
       <RunningList
         runningListId={RUNNING_LIST_ID}
-        runningItems={runningItems}
+        runningItems={shownItems}
         now={now}
         onFinish={handleOpenFinish}
       />

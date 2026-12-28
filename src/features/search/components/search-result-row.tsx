@@ -1,10 +1,11 @@
 import { CalendarDays, FolderOpen, ListChecks, Play, Repeat, SquareKanban } from 'lucide-react';
 import Badge from '@/core/components/atoms/badge';
 import joinClassNames from '@/core/class-names';
-import { formatClockInZone } from '@/core/time-zone';
+import { formatClockRangeInZone } from '@/core/time-zone';
 import { formatInZone } from '@/core/zoned-time';
 import HighlightedText from '@/features/search/components/highlighted-text';
 import {
+  isResultHidden,
   isResultRunning,
   searchResultStartTarget,
   shownParentPath,
@@ -38,7 +39,7 @@ const describeEventTime = (startsAt: Date, endsAt: Date, timeZone: string): stri
     month: 'short',
     ...(startsAt.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
   });
-  return `${dayText} · ${formatClockInZone(startsAt, timeZone)}–${formatClockInZone(endsAt, timeZone)}`;
+  return `${dayText} · ${formatClockRangeInZone(startsAt, endsAt, timeZone)}`;
 };
 
 const resultContext = (searchResult: SearchResult, calendarTimeZone: string): string => {
@@ -125,6 +126,7 @@ const SearchResultRow = ({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
+        {isResultHidden(searchResult) ? <Badge>Hidden</Badge> : null}
         {searchResult.kind === 'tasks' && searchResult.isDone ? <Badge>Done</Badge> : null}
         {searchResult.kind === 'cards' && searchResult.isArchived ? <Badge>Archived</Badge> : null}
         {searchResult.kind === 'events' && searchResult.repeats ? (
@@ -138,6 +140,7 @@ const SearchResultRow = ({
           <button
             type="button"
             disabled={isStarting}
+            aria-busy={isStarting}
             aria-label={`Start ${searchResult.kind === 'events' ? 'the task for ' : ''}${searchResult.title}`}
             onClick={(clickEvent) => {
               clickEvent.stopPropagation();
@@ -151,7 +154,7 @@ const SearchResultRow = ({
             )}
           >
             <Play aria-hidden />
-            {isStarting ? 'Starting…' : 'Start'}
+            Start
           </button>
         )}
       </div>

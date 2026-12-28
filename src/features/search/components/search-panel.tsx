@@ -4,7 +4,9 @@ import { ArrowLeft, RotateCcw, Search, X } from 'lucide-react';
 import Button from '@/core/components/atoms/button';
 import IconButton from '@/core/components/atoms/icon-button';
 import Kbd from '@/core/components/atoms/kbd';
+import LoadingStatus from '@/core/components/molecules/loading-status';
 import SearchResultRow from '@/features/search/components/search-result-row';
+import SearchResultsSkeleton from '@/features/search/components/search-results-skeleton';
 import type { SearchKind, SearchSection } from '@/features/search/entities/search-result';
 import { searchWords } from '@/features/search/entities/search-words';
 import useSearchEvents, {
@@ -108,7 +110,7 @@ const SearchPanel = () => {
             <span
               role="progressbar"
               aria-label="Searching"
-              className="absolute inset-x-0 -bottom-px h-0.5 animate-pulse bg-primary/60"
+              className="absolute inset-x-0 -bottom-px h-0.5 bg-primary/60 motion-safe:animate-pulse"
             />
           ) : null}
         </div>
@@ -144,6 +146,10 @@ const SearchPanel = () => {
                 Type the start of any word. Words can come in any order.
               </p>
             </div>
+          ) : isSearching && events.shownResults.length === 0 ? (
+            <LoadingStatus label="Searching">
+              <SearchResultsSkeleton />
+            </LoadingStatus>
           ) : hasSearched && shownSections.length === 0 ? (
             <div role="status" className="grid gap-1 px-3 py-8 text-center">
               <p className="text-sm font-medium text-foreground">

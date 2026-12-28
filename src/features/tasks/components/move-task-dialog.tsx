@@ -1,7 +1,12 @@
 import { CornerDownRight, MoveRight } from 'lucide-react';
+import type AppError from '@/core/app-error';
 import joinClassNames from '@/core/class-names';
 import Button from '@/core/components/atoms/button';
+import Skeleton from '@/core/components/atoms/skeleton';
+import LoadFailed from '@/core/components/molecules/load-failed';
+import LoadingStatus from '@/core/components/molecules/loading-status';
 import PopoverPanel from '@/core/components/molecules/popover-panel';
+import SkeletonText from '@/core/components/molecules/skeleton-text';
 import type { FormEvent } from 'react';
 import type MoveTarget from '@/features/tasks/entities/move-target';
 import type TaskGroup from '@/features/tasks/entities/task-group';
@@ -13,9 +18,12 @@ type MoveTaskDialogProps = {
   taskGroups: readonly TaskGroup[];
   chosenTaskGroupId: TaskGroup['id'] | null;
   moveTargets: readonly MoveTarget[] | null;
+  targetsLoadError: AppError | null;
   onChooseTaskGroup: (taskGroupId: TaskGroup['id']) => void;
   onSubmit: (submitEvent: FormEvent<HTMLFormElement>) => void;
 };
+
+const TARGET_NAME_CLASS_NAMES = ['w-40', 'w-52', 'w-36', 'w-44'] as const;
 
 const optionClassName =
   'flex cursor-pointer items-center gap-2 rounded-lg text-[13px] transition-colors duration-150 has-checked:bg-primary-soft/70 has-checked:font-medium has-checked:text-foreground has-focus-visible:ring-4 has-focus-visible:ring-primary/15 hover:bg-surface';
@@ -32,6 +40,7 @@ const MoveTaskDialog = ({
   taskGroups,
   chosenTaskGroupId,
   moveTargets,
+  targetsLoadError,
   onChooseTaskGroup,
   onSubmit,
 }: MoveTaskDialogProps) => {
@@ -82,11 +91,24 @@ const MoveTaskDialog = ({
               <input type="radio" name="move-parent" value="" defaultChecked className="sr-only" />
               At the top of {chosenTaskGroup?.name ?? 'the group'}
             </label>
-            {moveTargets === null ? (
-              <p role="status" className="px-2.5 py-2 text-[13px] text-muted-foreground">
-                Loading its tasks…
-              </p>
-            ) : null}
+            {moveTargets !== null ? null : targetsLoadError === null ? (
+              <LoadingStatus label="Loading its tasks" className="grid gap-0.5">
+                {TARGET_NAME_CLASS_NAMES.map((nameClassName) => (
+                  <span key={nameClassName} className="flex h-9 items-center gap-2 px-2.5">
+                    <Skeleton className="size-3.5" />
+                    <SkeletonText size="caption" className={nameClassName} />
+                  </span>
+                ))}
+              </LoadingStatus>
+            ) : (
+              <LoadFailed
+                loadError={targetsLoadError}
+                className="p-2.5"
+                onRetry={() => {
+                  if (chosenTaskGroupId !== null) onChooseTaskGroup(chosenTaskGroupId);
+                }}
+              />
+            )}
             {(moveTargets ?? []).map((moveTarget) => (
               <label
                 key={moveTarget.id}

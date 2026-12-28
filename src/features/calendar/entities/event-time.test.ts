@@ -24,13 +24,13 @@ describe('formatEventTimeRange', () => {
         buildEvent(new Date(2026, 10, 5, 9, 5), new Date(2026, 10, 5, 17, 30)),
         'America/Los_Angeles',
       ),
-    ).toBe('09:05 – 17:30');
+    ).toBe('9:05 AM – 5:30 PM');
   });
 
   test('a running event ends at now', () => {
     expect(
       formatEventTimeRange(buildEvent(new Date(2026, 10, 5, 16, 20), null), 'America/Los_Angeles'),
-    ).toBe('16:20 – now');
+    ).toBe('4:20 PM – now');
   });
 
   test('shows the clock of the calendar zone', () => {
@@ -39,7 +39,7 @@ describe('formatEventTimeRange', () => {
         buildEvent(new Date('2026-11-09T10:00:00Z'), new Date('2026-11-09T11:30:00Z')),
         'Asia/Manila',
       ),
-    ).toBe('18:00 – 19:30');
+    ).toBe('6:00 – 7:30 PM');
   });
 });
 

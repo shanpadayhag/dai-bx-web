@@ -13,7 +13,6 @@ type BoardNameDialogProps = {
   namePlaceholder: string;
   initialName: string;
   submitLabel: string;
-  submittingLabel?: string;
   isSubmitting?: boolean;
   onSubmit: (submitEvent: FormEvent<HTMLFormElement>) => void;
 };
@@ -27,7 +26,6 @@ const BoardNameDialog = ({
   namePlaceholder,
   initialName,
   submitLabel,
-  submittingLabel = submitLabel,
   isSubmitting = false,
   onSubmit,
 }: BoardNameDialogProps) => {
@@ -71,8 +69,8 @@ const BoardNameDialog = ({
           <Button variant="ghost" popoverTarget={dialogId} popoverTargetAction="hide">
             Cancel
           </Button>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? submittingLabel : submitLabel}
+          <Button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+            {submitLabel}
           </Button>
         </div>
       </form>

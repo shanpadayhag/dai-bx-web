@@ -15,6 +15,7 @@ const taskResult = (taskChanges: Partial<TaskResult> = {}): TaskResult => ({
   title: 'Fruit',
   groupId: 'group-1',
   groupName: 'Weekly',
+  isGroupHidden: false,
   parentNames: [],
   isDone: false,
   isRunning: false,
@@ -29,6 +30,7 @@ const sections = searchSectionsFromRecord({
         name: 'Fruit',
         groupId: 'group-1',
         groupName: 'Weekly',
+        groupHidden: false,
         parentNames: ['Groceries'],
         done: false,
         running: false,
@@ -88,7 +90,14 @@ describe('searchResultPath', () => {
     expect(searchResultPath(resultOfKind('tasks'), 'UTC')).toBe('/tasks?group=group-1&task=task-1');
     expect(
       searchResultPath(
-        { kind: 'groups', key: 'group:group-1', id: 'group-1', title: 'Weekly', openTaskCount: 2 },
+        {
+          kind: 'groups',
+          key: 'group:group-1',
+          id: 'group-1',
+          title: 'Weekly',
+          openTaskCount: 2,
+          isHidden: false,
+        },
         'UTC',
       ),
     ).toBe('/tasks?group=group-1');

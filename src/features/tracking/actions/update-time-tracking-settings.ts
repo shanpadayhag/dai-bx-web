@@ -27,7 +27,7 @@ export const readCheckInMinutes = (minutesText: string): number => {
 
 export const readClockTime = (clockText: string): string => {
   if (!CLOCK_TEXT_PATTERN.test(clockText)) {
-    throw new AppError('Pick a time', 'Working hours need a time, like 09:30.');
+    throw new AppError('Pick a time', 'Working hours need a time, like 9:30 AM.');
   }
   return clockText;
 };

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { CalendarZoneContext } from '@/core/calendar-zone';
 import { deviceTimeZone } from '@/core/time-zone';
 import CheckInCard from '@/features/tracking/components/check-in-card';
 import FinishTaskDialog from '@/features/tracking/components/finish-task-dialog';
@@ -36,6 +37,7 @@ const TrackingProvider = ({ children }: TrackingProviderProps) => {
   } = events;
   const {
     runningItems,
+    trackingLoadError,
     startingSourceIds,
     trackingRevision,
     lastFinishedItem,
@@ -56,6 +58,8 @@ const TrackingProvider = ({ children }: TrackingProviderProps) => {
     return () => window.clearInterval(tickTimer);
   }, [handleTick]);
 
+  const handleReloadTracking = useCallback(() => void handleLoadTracking(), [handleLoadTracking]);
+
   const handleCheckIn = useCallback(
     (eventId: string) => void handleAnswerYes(eventId),
     [handleAnswerYes],
@@ -64,8 +68,9 @@ const TrackingProvider = ({ children }: TrackingProviderProps) => {
   const trackingValue = useMemo<TrackingContextValue>(
     () => ({
       runningItems,
+      trackingLoadError,
       runningSourceIds: new Set([
-        ...runningItems.map((runningItem) => runningItem.sourceId),
+        ...(runningItems ?? []).map((runningItem) => runningItem.sourceId),
         ...startingSourceIds,
       ]),
       trackingRevision,
@@ -73,6 +78,7 @@ const TrackingProvider = ({ children }: TrackingProviderProps) => {
       calendarTimeZone,
       timeTrackingSettings,
       trackingNow: now,
+      handleReloadTracking,
       handleStartTask,
       handleStartCard,
       handleOpenFinish,
@@ -84,10 +90,12 @@ const TrackingProvider = ({ children }: TrackingProviderProps) => {
       handleApplyTimeTrackingSettings,
       handleCheckIn,
       handleOpenFinish,
+      handleReloadTracking,
       handleStartCard,
       handleStartTask,
       lastFinishedItem,
       runningItems,
+      trackingLoadError,
       now,
       startingSourceIds,
       timeTrackingSettings,
@@ -96,11 +104,11 @@ const TrackingProvider = ({ children }: TrackingProviderProps) => {
   );
 
   const finishingItem =
-    runningItems.find((runningItem) => runningItem.id === states.finishingItemId) ?? null;
+    runningItems?.find((runningItem) => runningItem.id === states.finishingItemId) ?? null;
 
   return (
     <TrackingContext.Provider value={trackingValue}>
-      {children}
+      <CalendarZoneContext value={calendarTimeZone}>{children}</CalendarZoneContext>
       <CheckInCard
         dueItems={events.dueItems}
         onAnswerYes={(eventId) => void events.handleAnswerYes(eventId)}

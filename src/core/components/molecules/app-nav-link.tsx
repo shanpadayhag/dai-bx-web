@@ -9,10 +9,9 @@ type AppNavLinkProps = {
   href: string;
   icon: ReactNode;
   label: string;
-  count?: number;
 };
 
-const AppNavLink = ({ href, icon, label, count }: AppNavLinkProps) => {
+const AppNavLink = ({ href, icon, label }: AppNavLinkProps) => {
   const pathname = usePathname();
   const isActive = pathname === href || pathname.startsWith(`${href}/`);
 
@@ -33,9 +32,6 @@ const AppNavLink = ({ href, icon, label, count }: AppNavLinkProps) => {
         {icon}
       </span>
       <span className="flex-1">{label}</span>
-      {count === undefined ? null : (
-        <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
-      )}
     </Link>
   );
 };

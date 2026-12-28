@@ -24,7 +24,7 @@ afterAll(() => server.close());
 
 const renderGate = () =>
   render(
-    <SessionGate>
+    <SessionGate openingScreen={<p>The opening screen</p>}>
       <p>Your tasks</p>
     </SessionGate>,
   );
@@ -45,7 +45,7 @@ test('a signed-out visitor is sent to sign in and never sees the app', async () 
 
   renderGate();
 
-  expect(screen.getByRole('status', { name: 'Checking your session' })).toBeInTheDocument();
+  expect(screen.getByText('The opening screen')).toBeInTheDocument();
   await vi.waitFor(() =>
     expect(routerReplace).toHaveBeenCalledWith('/sign-in?next=%2Ftasks%3Fview%3Dopen'),
   );

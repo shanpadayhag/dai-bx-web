@@ -20,6 +20,8 @@ const useCalendarStates = () => {
   const [optimisticCalendar, setOptimisticCalendar] = useState<OptimisticCalendar | null>(null);
   const [scheduledMoves, setScheduledMoves] = useState<readonly ScheduledMove[]>([]);
   const [pageLoadError, setPageLoadError] = useState<AppError | null>(null);
+  const [isLoadingRange, setIsLoadingRange] = useState(false);
+  const [rangeLoadError, setRangeLoadError] = useState<AppError | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [jumpedEventId, setJumpedEventId] = useState<string | null>(null);
   const [newEventDraft, setNewEventDraft] = useState<EventTimes | null>(null);
@@ -28,6 +30,10 @@ const useCalendarStates = () => {
     useState<OccurrenceScopeRequest | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [taskGroupChoices, setTaskGroupChoices] = useState<readonly TaskGroupChoice[] | null>(null);
+  const [taskGroupsLoadError, setTaskGroupsLoadError] = useState<AppError | null>(null);
+  const [taskErrorsByGroupId, setTaskErrorsByGroupId] = useState<
+    Readonly<Record<string, AppError>>
+  >({});
   const [taskChoicesByGroupId, setTaskChoicesByGroupId] = useState<
     Readonly<Record<string, readonly TaskChoice[]>>
   >({});
@@ -47,6 +53,10 @@ const useCalendarStates = () => {
     setScheduledMoves,
     pageLoadError,
     setPageLoadError,
+    isLoadingRange,
+    setIsLoadingRange,
+    rangeLoadError,
+    setRangeLoadError,
     selectedEventId,
     setSelectedEventId,
     jumpedEventId,
@@ -61,6 +71,10 @@ const useCalendarStates = () => {
     setNow,
     taskGroupChoices,
     setTaskGroupChoices,
+    taskGroupsLoadError,
+    setTaskGroupsLoadError,
+    taskErrorsByGroupId,
+    setTaskErrorsByGroupId,
     taskChoicesByGroupId,
     setTaskChoicesByGroupId,
   };

@@ -63,7 +63,7 @@ describe('describeActivity', () => {
       ZONE,
     );
 
-    expect(finished.detail).toBe('1h 20m tracked · marked done · ended 17:20');
+    expect(finished.detail).toBe('1h 20m tracked · marked done · ended 5:20 PM');
     expect(quickFinish.detail).toBe('under a minute tracked');
   });
 

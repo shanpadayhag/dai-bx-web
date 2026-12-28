@@ -32,7 +32,12 @@ const RemoveDeviceDialog = ({ deviceName, isSubmitting, onConfirm }: RemoveDevic
         <Button variant="ghost" popoverTarget={REMOVE_DEVICE_DIALOG_ID} popoverTargetAction="hide">
           Cancel
         </Button>
-        <Button variant="danger" disabled={isSubmitting || deviceName === null} onClick={onConfirm}>
+        <Button
+          variant="danger"
+          disabled={isSubmitting || deviceName === null}
+          aria-busy={isSubmitting}
+          onClick={onConfirm}
+        >
           Remove device
         </Button>
       </div>

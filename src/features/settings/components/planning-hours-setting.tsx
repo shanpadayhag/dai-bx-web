@@ -1,4 +1,4 @@
-import Input from '@/core/components/atoms/input';
+import TimeField from '@/core/components/molecules/time-field';
 import Switch from '@/core/components/atoms/switch';
 import SettingRow from '@/features/settings/components/setting-row';
 import {
@@ -41,7 +41,7 @@ const PlanningHoursSetting = ({
           return (
             <li
               key={weekdayName}
-              className="grid grid-cols-[6.5rem_auto_minmax(0,1fr)] items-center gap-3 rounded-[10px] py-1.5 sm:grid-cols-[7.5rem_auto_minmax(0,1fr)]"
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] py-1.5 sm:grid-cols-[7.5rem_auto_minmax(0,1fr)]"
             >
               <span className="text-sm font-medium text-foreground">{weekdayName}</span>
               <Switch
@@ -52,27 +52,23 @@ const PlanningHoursSetting = ({
               {planningDay === null ? (
                 <span className="text-sm text-muted-foreground">Off</span>
               ) : (
-                <span className="flex min-w-0 items-center gap-2">
-                  <Input
+                <span className="col-span-full grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:col-span-1">
+                  <TimeField
                     key={`${planningDay.start}-${resetCount}`}
-                    aria-label={`${weekdayName} starts`}
-                    type="time"
-                    defaultValue={planningDay.start}
-                    onBlur={(blurEvent) => {
-                      if (blurEvent.currentTarget.value === planningDay.start) return;
-                      onCommitDayTime(dayIndex, 'start', blurEvent.currentTarget.value);
-                    }}
+                    id={`planning-${dayIndex}-start`}
+                    label={`${weekdayName} starts`}
+                    value={planningDay.start}
+                    minuteStep={1}
+                    onCommit={(clockTime) => onCommitDayTime(dayIndex, 'start', clockTime)}
                   />
                   <span className="text-sm text-muted-foreground">to</span>
-                  <Input
+                  <TimeField
                     key={`${planningDay.end}-${resetCount}`}
-                    aria-label={`${weekdayName} ends`}
-                    type="time"
-                    defaultValue={planningDay.end}
-                    onBlur={(blurEvent) => {
-                      if (blurEvent.currentTarget.value === planningDay.end) return;
-                      onCommitDayTime(dayIndex, 'end', blurEvent.currentTarget.value);
-                    }}
+                    id={`planning-${dayIndex}-end`}
+                    label={`${weekdayName} ends`}
+                    value={planningDay.end}
+                    minuteStep={1}
+                    onCommit={(clockTime) => onCommitDayTime(dayIndex, 'end', clockTime)}
                   />
                 </span>
               )}

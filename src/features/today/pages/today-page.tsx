@@ -10,27 +10,38 @@ import UpNextList from '@/features/today/components/up-next-list';
 import { agendaRowsFrom } from '@/features/today/entities/agenda-row';
 import { formatTodayTitle, greetingFor } from '@/features/today/entities/today-day';
 import useTodayEvents from '@/features/today/events/use-today-events';
+import useTasksChanged from '@/core/tasks-changed';
 import useTodayStates from '@/features/today/states/use-today-states';
 import { useTracking } from '@/features/tracking/states/tracking-context';
 
 const TodayPage = () => {
   const {
     runningItems,
+    trackingLoadError,
     runningSourceIds,
     trackingRevision,
     calendarTimeZone,
     timeTrackingSettings,
+    handleReloadTracking,
     handleStartTask,
     handleOpenFinish,
     handleCheckIn,
   } = useTracking();
   const states = useTodayStates();
-  const { todayDate, handleTickTask } = useTodayEvents(states, {
+  const {
+    todayDate,
+    handleTickTask,
+    handleReloadEvents,
+    handleReloadUpNext,
+    handleReloadActivity,
+  } = useTodayEvents(states, {
     calendarTimeZone,
     trackingRevision,
-    hasRunningItems: runningItems.length > 0,
+    hasRunningItems: (runningItems ?? []).length > 0,
   });
-  const { accountName, categories, eventRecords, upNext, activityEntries, now } = states;
+  useTasksChanged(handleReloadUpNext);
+  const { accountName, categories, eventRecords, upNext, activityEntries, loadErrors, now } =
+    states;
 
   const agendaRows = useMemo(() => {
     if (eventRecords === null) return null;
@@ -56,6 +67,8 @@ const TodayPage = () => {
         <div className="grid content-start gap-6">
           <RunningNowList
             runningItems={runningItems}
+            loadError={trackingLoadError}
+            onRetry={handleReloadTracking}
             timeTrackingSettings={timeTrackingSettings}
             now={now}
             timeZone={calendarTimeZone}
@@ -65,6 +78,8 @@ const TodayPage = () => {
           />
           <UpNextList
             upNextTasks={upNext?.tasks ?? null}
+            loadError={loadErrors.upNext}
+            onRetry={handleReloadUpNext}
             timeZone={calendarTimeZone}
             todayDate={todayDate}
             runningSourceIds={runningSourceIds}
@@ -75,12 +90,19 @@ const TodayPage = () => {
         <div className="grid content-start gap-6">
           <TodayAgenda
             agendaRows={agendaRows}
+            loadError={loadErrors.eventRecords}
+            onRetry={handleReloadEvents}
             timeZone={calendarTimeZone}
             todayDate={todayDate}
             runningSourceIds={runningSourceIds}
             onStartTask={handleStartTask}
           />
-          <ActivityFeed activityEntries={activityEntries} timeZone={calendarTimeZone} />
+          <ActivityFeed
+            activityEntries={activityEntries}
+            loadError={loadErrors.activityEntries}
+            timeZone={calendarTimeZone}
+            onRetry={handleReloadActivity}
+          />
         </div>
       </div>
     </div>

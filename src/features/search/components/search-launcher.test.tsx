@@ -10,6 +10,7 @@ import {
   type TrackingContextValue,
 } from '@/features/tracking/states/tracking-context';
 import startBackendServer from '@/test-support/backend-server';
+import holdAnswers from '@/test-support/hold-answers';
 import renderWithToaster from '@/test-support/render-with-toaster';
 
 const routerPush = vi.hoisted(() => vi.fn());
@@ -26,6 +27,7 @@ const fullResults: SearchResultsRecord = {
         name: 'Plan the release',
         groupId: 'group-work',
         groupName: 'Work',
+        groupHidden: false,
         parentNames: ['Launch'],
         done: false,
         running: false,
@@ -33,7 +35,10 @@ const fullResults: SearchResultsRecord = {
     ],
     hasMore: false,
   },
-  groups: { items: [{ id: 'group-planning', name: 'Planning', openTaskCount: 3 }], hasMore: false },
+  groups: {
+    items: [{ id: 'group-planning', name: 'Planning', openTaskCount: 3, hidden: true }],
+    hasMore: false,
+  },
   cards: {
     items: [
       {
@@ -90,12 +95,14 @@ beforeEach(() => {
 
 const trackingValue = (overrides: Partial<TrackingContextValue> = {}): TrackingContextValue => ({
   runningItems: [],
+  trackingLoadError: null,
   runningSourceIds: new Set(),
   trackingRevision: 0,
   lastFinishedItem: null,
   calendarTimeZone: 'UTC',
   timeTrackingSettings: null,
   trackingNow: new Date(),
+  handleReloadTracking: () => undefined,
   handleStartTask: () => Promise.resolve(true),
   handleStartCard: () => Promise.resolve(true),
   handleOpenFinish: () => undefined,
@@ -275,4 +282,42 @@ test('closing the panel clears the search', async () => {
   await user.keyboard('{Control>}k{/Control}');
   await user.keyboard('{Control>}k{/Control}');
   expect(searchInput()).toHaveValue('');
+});
+
+test('the first search shows rows loading, and a later one keeps the results on screen', async () => {
+  const user = renderLauncher();
+  await user.keyboard('{Control>}k{/Control}');
+  const firstSearch = holdAnswers();
+  backendServer.use(
+    http.get(
+      '/backend/search',
+      async () => {
+        await firstSearch.answersReleased;
+        return undefined;
+      },
+      { once: true },
+    ),
+  );
+  await user.type(searchInput(), 'pl');
+  expect(within(searchPanel()).getByRole('status')).toHaveTextContent('Searching');
+  firstSearch.releaseAnswers();
+  await findOptionWithTitle('Plan the release');
+
+  const laterSearch = holdAnswers();
+  backendServer.use(
+    http.get(
+      '/backend/search',
+      async () => {
+        await laterSearch.answersReleased;
+        return undefined;
+      },
+      { once: true },
+    ),
+  );
+  await user.type(searchInput(), 'an');
+  expect(screen.getByRole('progressbar', { name: 'Searching' })).toBeInTheDocument();
+  expect(optionWithTitle('Plan the release')).toBeInTheDocument();
+  expect(within(searchPanel()).queryByRole('status')).toBeNull();
+  laterSearch.releaseAnswers();
+  await waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull());
 });

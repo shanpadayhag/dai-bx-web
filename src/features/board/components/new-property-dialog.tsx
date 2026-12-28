@@ -199,7 +199,7 @@ const NewPropertyDialog = ({ dialogId, isSubmitting, onSubmit }: NewPropertyDial
           <Button variant="ghost" popoverTarget={dialogId} popoverTargetAction="hide">
             Cancel
           </Button>
-          <Button type="submit" disabled={isSubmitting}>
+          <Button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
             {isSubmitting ? 'Creating…' : 'Create property'}
           </Button>
         </div>

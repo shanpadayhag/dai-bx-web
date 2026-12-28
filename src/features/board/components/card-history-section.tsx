@@ -10,7 +10,11 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import Button from '@/core/components/atoms/button';
-import { formatClock, formatScheduleDay } from '@/features/board/entities/card-schedule';
+import LoadFailed from '@/core/components/molecules/load-failed';
+import LoadingStatus from '@/core/components/molecules/loading-status';
+import { formatClockInZone } from '@/core/time-zone';
+import { CardHistorySkeleton } from '@/features/board/components/card-panel-skeletons';
+import { formatScheduleDay } from '@/features/board/entities/card-schedule';
 import type CardHistoryPage from '@/features/board/entities/card-history-page';
 import type CardMove from '@/features/board/entities/card-move';
 import { describeCardMoveReason, type CardMoveReason } from '@/features/board/entities/card-move';
@@ -68,11 +72,19 @@ const CardHistorySection = ({
         />
         History
       </summary>
-      {moves.length === 0 ? (
-        <p role="status" className="mt-2 text-[13px] text-muted-foreground">
-          {historyPage === null || historyPage.isLoading
-            ? 'Loading history…'
-            : 'No moves yet. Every move from now on shows here, with why it happened.'}
+      {historyPage?.loadError != null ? (
+        <LoadFailed
+          loadError={historyPage.loadError}
+          className="mt-3"
+          onRetry={() => onLoadHistory(null)}
+        />
+      ) : moves.length === 0 && (historyPage === null || historyPage.isLoading) ? (
+        <LoadingStatus label="Loading history" className="mt-3">
+          <CardHistorySkeleton />
+        </LoadingStatus>
+      ) : moves.length === 0 ? (
+        <p className="mt-2 text-[13px] text-muted-foreground">
+          No moves yet. Every move from now on shows here, with why it happened.
         </p>
       ) : (
         <ol className="mt-3 grid">
@@ -95,7 +107,7 @@ const CardHistorySection = ({
                   <span className="min-w-0 truncate">{describeCardMoveReason(cardMove)}</span>
                   <time dateTime={cardMove.movedAt.toISOString()} className="tabular-nums">
                     {formatScheduleDay(cardMove.movedAt, calendarTimeZone)},{' '}
-                    {formatClock(cardMove.movedAt, calendarTimeZone)}
+                    {formatClockInZone(cardMove.movedAt, calendarTimeZone)}
                   </time>
                 </p>
               </div>
@@ -109,6 +121,7 @@ const CardHistorySection = ({
           size="sm"
           className="mt-2 -ml-2"
           disabled={historyPage.isLoading}
+          aria-busy={historyPage.isLoading}
           onClick={() => onLoadHistory(oldestMove.id)}
         >
           Show older moves

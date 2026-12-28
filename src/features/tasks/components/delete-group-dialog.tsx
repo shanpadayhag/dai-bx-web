@@ -39,7 +39,12 @@ const DeleteGroupDialog = ({
         <Button variant="ghost" popoverTarget={dialogId} popoverTargetAction="hide">
           Cancel
         </Button>
-        <Button variant="danger" disabled={isSubmitting || taskGroup === null} onClick={onConfirm}>
+        <Button
+          variant="danger"
+          disabled={isSubmitting || taskGroup === null}
+          aria-busy={isSubmitting}
+          onClick={onConfirm}
+        >
           Delete group and tasks
         </Button>
       </div>

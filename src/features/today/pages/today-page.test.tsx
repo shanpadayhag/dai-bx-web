@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, expect, test, vi } from 'vitest';
+import { announceTasksChanged } from '@/core/tasks-changed';
 import type ActivityEntryRecord from '@/features/activity/entities/activity-entry-record';
 import type CalendarEventRecord from '@/features/calendar/entities/calendar-event-record';
 import type { UpNextRecord, UpNextTaskRecord } from '@/features/today/entities/up-next-task';
@@ -9,6 +10,8 @@ import TodayPage from '@/features/today/pages/today-page';
 import TrackingProvider from '@/features/tracking/components/tracking-provider';
 import type RunningItemRecord from '@/features/tracking/entities/running-item-record';
 import startBackendServer from '@/test-support/backend-server';
+import holdAnswers from '@/test-support/hold-answers';
+import serverProblem from '@/test-support/server-problem';
 import renderWithToaster from '@/test-support/render-with-toaster';
 
 const stableRouter = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -135,7 +138,9 @@ test('greets by first name and lists each running item with its check-in and act
     name: 'Write the changelog',
   });
   const planItem = within(runningNow).getByRole('article', { name: 'Review the plan' });
-  expect(await within(changelogItem).findByText(/^Next check-in \d{2}:\d{2}$/)).toBeVisible();
+  expect(
+    await within(changelogItem).findByText(/^Next check-in \d{1,2}:\d{2} [AP]M$/),
+  ).toBeVisible();
   expect(within(planItem).getByText('Check-in due')).toBeVisible();
   expect(within(changelogItem).getByRole('button', { name: 'Finish' })).toBeVisible();
   expect(within(changelogItem).getByRole('button', { name: 'Check in' })).toBeVisible();
@@ -238,6 +243,18 @@ test('ticking an up next task completes it and refetches the list', async () => 
   expect(screen.getByText('Task 2')).toBeVisible();
 });
 
+test('a task added from anywhere refetches up next', async () => {
+  let upNextTasks = [upNextTask('1')];
+  useTodayBackend({ upNext: () => ({ tasks: upNextTasks, refreshAt: minutesFromNow(600) }) });
+  renderTodayPage();
+  await screen.findByText('Task 1');
+
+  upNextTasks = [upNextTask('1'), upNextTask('2')];
+  act(announceTasksChanged);
+
+  expect(await screen.findByText('Task 2')).toBeInTheDocument();
+});
+
 test('refetches up next at its refresh time', async () => {
   let upNextRequestCount = 0;
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -273,4 +290,73 @@ test('moves to the next day at local midnight', async () => {
 
   expect(await screen.findByText('Sunday, November 22')).toBeVisible();
   await waitFor(() => expect(requestedStarts).toContain('2026-11-22'));
+});
+
+const todayListPaths = [
+  { regionName: 'Up next', path: '/backend/today/up-next', emptyText: /Nothing due right now/ },
+  {
+    regionName: 'On the calendar',
+    path: '/backend/calendar/events',
+    emptyText: 'Nothing on the calendar today.',
+  },
+  { regionName: 'Activity', path: '/backend/activity', emptyText: /Nothing yet today/ },
+  { regionName: 'Running now', path: '/backend/tracking/running', emptyText: 'Nothing running' },
+] as const;
+
+test('each list shows it is loading, never an empty message, until its answer lands', async () => {
+  const { answersReleased, releaseAnswers } = holdAnswers();
+  useTodayBackend({});
+  backendServer.use(
+    ...todayListPaths.map(({ path }) =>
+      http.get(path, async () => {
+        await answersReleased;
+      }),
+    ),
+  );
+
+  renderTodayPage();
+
+  expect(await screen.findByRole('heading', { name: /, Shan$/ })).toBeVisible();
+  expect(screen.getAllByRole('status')).toHaveLength(todayListPaths.length);
+  for (const { emptyText } of todayListPaths) expect(screen.queryByText(emptyText)).toBeNull();
+
+  releaseAnswers();
+
+  for (const { emptyText } of todayListPaths) {
+    expect(await screen.findByText(emptyText)).toBeVisible();
+  }
+  expect(screen.queryAllByRole('status')).toHaveLength(0);
+});
+
+test.each(todayListPaths)(
+  '$regionName that fails to load says so and loads on Try again',
+  async ({ path, emptyText }) => {
+    useTodayBackend({});
+    backendServer.use(http.get(path, serverProblem, { once: true }));
+    renderTodayPage();
+
+    const failedMessage = await screen.findByRole('alert');
+    expect(failedMessage).toBeVisible();
+    expect(screen.queryByText(emptyText)).toBeNull();
+    await userEvent.click(within(failedMessage).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText(emptyText)).toBeVisible();
+  },
+);
+
+test('a refresh that fails keeps the list on screen and says why', async () => {
+  useTodayBackend({
+    upNext: () => ({ tasks: [upNextTask('kept')], refreshAt: minutesFromNow(600) }),
+  });
+  renderTodayPage();
+  expect(await screen.findByText('Task kept')).toBeVisible();
+  backendServer.use(http.get('/backend/today/up-next', serverProblem));
+
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+  expect(await screen.findByText('Something broke on our side')).toBeInTheDocument();
+  expect(screen.getByText('Task kept')).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
 });

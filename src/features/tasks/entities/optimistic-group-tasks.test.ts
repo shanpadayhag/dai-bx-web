@@ -59,7 +59,7 @@ test("the server's answer replaces the local guess", () => {
   const pendingState = startWrite(startOptimisticGroupTasks(serverGroupTasks), 1, {
     kind: 'update',
     taskId: 'a',
-    taskName: 'Local guess',
+    taskChanges: { name: 'Local guess' },
   });
   const serverAnswer: GroupTasks = {
     ...serverGroupTasks,

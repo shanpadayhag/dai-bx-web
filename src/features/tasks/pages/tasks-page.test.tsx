@@ -1,126 +1,46 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { pickTime } from '@/test-support/pick-values';
+import { createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ALWAYS_DUE_TIMETABLE } from '@/features/tasks/entities/group-schedule';
-import type { GroupTasks } from '@/features/tasks/entities/group-tasks';
 import type TaskGroup from '@/features/tasks/entities/task-group';
 import type TaskRecord from '@/features/tasks/entities/task-record';
 import TasksPage from '@/features/tasks/pages/tasks-page';
 import TrackingPill from '@/features/tracking/components/tracking-pill';
 import TrackingProvider from '@/features/tracking/components/tracking-provider';
 import type RunningItemRecord from '@/features/tracking/entities/running-item-record';
-import startBackendServer from '@/test-support/backend-server';
+import serverProblem from '@/test-support/server-problem';
 import renderWithToaster from '@/test-support/render-with-toaster';
+import {
+  answerWith,
+  daibxGroup,
+  groupTasksOf,
+  openTaskMenu,
+  openTasksPage,
+  startTasksBackend,
+  taskGroup,
+  taskRecord,
+  taskRow,
+  todayGroup,
+  todayTasks,
+} from '@/test-support/tasks-page';
 
 const routerReplace = vi.hoisted(() => vi.fn());
 const stableRouter = vi.hoisted(() => ({ push: vi.fn(), replace: routerReplace }));
 vi.mock('next/navigation', () => ({ useRouter: () => stableRouter }));
 
-const backendServer = startBackendServer();
+const { backendServer, backendState } = startTasksBackend();
 
-const taskRecord = (
-  id: string,
-  name: string,
-  parentId: string | null,
-  position: number,
-  overrides: Partial<TaskRecord> = {},
-): TaskRecord => ({
-  id,
-  name,
-  parentId,
-  position,
-  isDone: false,
-  estimateMinutes: null,
-  card: null,
-  trackedEventCount: 0,
-  priority: 'normal',
-  due: null,
-  planBetween: null,
-  ...overrides,
-});
-
-const NO_GROUP_RULES = { shows: null, unchecks: null, timetable: ALWAYS_DUE_TIMETABLE } as const;
-
-const todayGroup: TaskGroup = {
-  ...NO_GROUP_RULES,
-  id: 'group-today',
-  name: 'Today',
-  openTaskCount: 3,
-  taskCount: 3,
-};
-const daibxGroup: TaskGroup = {
-  ...NO_GROUP_RULES,
-  id: 'group-daibx',
-  name: 'DaiBX',
-  openTaskCount: 1,
-  taskCount: 1,
-};
-
-const todayTasks: TaskRecord[] = [
-  taskRecord('task-plan', 'Plan the backend', null, 0),
-  taskRecord('task-supabase', 'Create the Supabase project', 'task-plan', 0, {
-    estimateMinutes: 20,
-  }),
-  taskRecord('task-review', 'Review the check-in flow', null, 1),
-];
-
-const groupTasksOf = (taskGroup: TaskGroup, tasks: TaskRecord[]): GroupTasks => {
-  const openCount = tasks.filter((task) => !task.isDone).length;
-  return {
-    group: { id: taskGroup.id, name: taskGroup.name },
-    tasks,
-    openCount,
-    doneCount: tasks.length - openCount,
-  };
-};
-
-let currentGroups: TaskGroup[] = [];
-let currentTasksByGroupId: Record<string, TaskRecord[]> = {};
-
-beforeEach(() => {
-  window.localStorage.clear();
-  window.history.replaceState(null, '', '/tasks');
-  currentGroups = [structuredClone(todayGroup), structuredClone(daibxGroup)];
-  currentTasksByGroupId = {
-    'group-today': structuredClone(todayTasks),
-    'group-daibx': [taskRecord('task-ship', 'Ship the frontend', null, 0)],
-  };
-  backendServer.use(
-    http.get('/backend/task-groups', () => HttpResponse.json(currentGroups)),
-    http.get('/backend/task-groups/:taskGroupId/tasks', ({ params }) => {
-      const taskGroup = currentGroups.find((group) => group.id === params.taskGroupId);
-      if (taskGroup === undefined)
-        return HttpResponse.json({ error: 'not found' }, { status: 404 });
-      return HttpResponse.json(groupTasksOf(taskGroup, currentTasksByGroupId[taskGroup.id] ?? []));
-    }),
-  );
-});
 afterEach(() => {
   routerReplace.mockReset();
 });
-
-const answerWith = (tasks: TaskRecord[]) => HttpResponse.json(groupTasksOf(todayGroup, tasks));
-
-const openTasksPage = async () => {
-  const user = userEvent.setup();
-  renderWithToaster(<TasksPage />);
-  await screen.findByText('Plan the backend');
-  return user;
-};
-
-const taskRow = (taskName: string) => {
-  const nameElement = screen.getByText(taskName);
-  const row = nameElement.closest<HTMLElement>('.group\\/row');
-  if (row === null) throw new Error(`${taskName} has no row`);
-  return row;
-};
 
 test('opens the newest group and nests its tasks', async () => {
   await openTasksPage();
 
   expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
-  expect(screen.getByText('3 open · 0 done')).toBeInTheDocument();
+  expect(screen.getByText('3 open · 0 done · about 20m left')).toBeInTheDocument();
   const parentItem = screen.getByText('Plan the backend').closest('li');
   expect(
     within(parentItem as HTMLElement).getByText('Create the Supabase project'),
@@ -129,7 +49,7 @@ test('opens the newest group and nests its tasks', async () => {
 });
 
 test('a task linked to a card shows the card and links to it on the board', async () => {
-  currentTasksByGroupId['group-today'] = [
+  backendState.tasksByGroupId['group-today'] = [
     taskRecord('task-plan', 'Plan the backend', null, 0, {
       card: { id: 'card-plan', title: 'Plan the week', boardId: 'board-personal' },
     }),
@@ -167,7 +87,7 @@ test('a task named in the address is shown highlighted, then the address drops i
 
 test('a done task named in the address shows even when the Open view is remembered', async () => {
   window.localStorage.setItem('daibx:task-view', 'open');
-  currentTasksByGroupId['group-today'] = todayTasks.map((task) =>
+  backendState.tasksByGroupId['group-today'] = todayTasks.map((task) =>
     task.id === 'task-review' ? { ...task, isDone: true } : task,
   );
   window.history.replaceState(null, '', '/tasks?group=group-today&task=task-review');
@@ -188,7 +108,7 @@ test('a task named in the address that is gone says so', async () => {
 test('choosing a group in the list opens it and puts it in the address', async () => {
   const user = await openTasksPage();
 
-  await user.click(screen.getByRole('button', { name: /DaiBX/ }));
+  await user.click(screen.getByRole('button', { name: /^DaiBX/ }));
 
   expect(await screen.findByText('Ship the frontend')).toBeInTheDocument();
   expect(routerReplace).toHaveBeenCalledWith('/tasks?group=group-daibx', { scroll: false });
@@ -273,131 +193,8 @@ test('adding a subtask sends its parent', async () => {
   expect(receivedBody).toEqual({ name: 'Check the logs', parentId: 'task-review' });
 });
 
-test('editing a task saves its name and estimate', async () => {
-  let receivedBody: unknown;
-  backendServer.use(
-    http.patch('/backend/tasks/task-review', async ({ request }) => {
-      receivedBody = await request.json();
-      return answerWith(
-        todayTasks.map((task) =>
-          task.id === 'task-review' ? { ...task, name: 'Review it', estimateMinutes: 90 } : task,
-        ),
-      );
-    }),
-  );
-  const user = await openTasksPage();
-
-  await user.click(screen.getByRole('button', { name: 'Rename Review the check-in flow' }));
-  const nameInput = screen.getByRole('textbox', { name: 'Task name' });
-  await user.clear(nameInput);
-  await user.type(nameInput, 'Review it');
-  await user.type(screen.getByRole('textbox', { name: 'Estimate' }), '1h 30m');
-  await user.click(screen.getByRole('button', { name: /Save/ }));
-
-  expect(await screen.findByText('1h 30m')).toBeInTheDocument();
-  expect(receivedBody).toEqual({ name: 'Review it', estimateMinutes: 90, renameEvents: false });
-});
-
-describe('renaming a task with tracked time asks about its calendar events', () => {
-  let renameBodies: unknown[] = [];
-
-  beforeEach(() => {
-    renameBodies = [];
-    currentTasksByGroupId['group-today'] = todayTasks.map((task) =>
-      task.id === 'task-review' ? { ...task, trackedEventCount: 2 } : task,
-    );
-    backendServer.use(
-      http.patch('/backend/tasks/task-review', async ({ request }) => {
-        const renameBody = (await request.json()) as { name: string };
-        renameBodies.push(renameBody);
-        return answerWith(
-          (currentTasksByGroupId['group-today'] ?? []).map((task) =>
-            task.id === 'task-review' ? { ...task, name: renameBody.name } : task,
-          ),
-        );
-      }),
-    );
-  });
-
-  const renameReviewTask = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(screen.getByRole('button', { name: 'Rename Review the check-in flow' }));
-    const nameInput = screen.getByRole('textbox', { name: 'Task name' });
-    await user.clear(nameInput);
-    await user.type(nameInput, 'Review it');
-    await user.click(screen.getByRole('button', { name: /Save/ }));
-    return screen.getByRole('dialog', { name: 'Rename 2 calendar events too?' });
-  };
-
-  test('Rename all is focused and renames the events too', async () => {
-    const user = await openTasksPage();
-
-    const renameDialog = await renameReviewTask(user);
-    expect(within(renameDialog).getByText('“Review the check-in flow”')).toBeInTheDocument();
-    expect(within(renameDialog).getByRole('button', { name: 'Rename all' })).toHaveFocus();
-    await user.click(within(renameDialog).getByRole('button', { name: 'Rename all' }));
-
-    expect(await screen.findByText('Review it')).toBeInTheDocument();
-    expect(renameBodies).toEqual([
-      { name: 'Review it', estimateMinutes: null, renameEvents: true },
-    ]);
-  });
-
-  test('Keep old names renames only the task', async () => {
-    const user = await openTasksPage();
-
-    const renameDialog = await renameReviewTask(user);
-    await user.click(within(renameDialog).getByRole('button', { name: 'Keep old names' }));
-
-    expect(await screen.findByText('Review it')).toBeInTheDocument();
-    expect(renameBodies).toEqual([
-      { name: 'Review it', estimateMinutes: null, renameEvents: false },
-    ]);
-  });
-
-  test('Esc leaves the name as it was', async () => {
-    const user = await openTasksPage();
-
-    await renameReviewTask(user);
-    await user.keyboard('{Escape}');
-
-    expect(screen.getByText('Review the check-in flow')).toBeInTheDocument();
-    expect(screen.queryByText('Review it')).not.toBeInTheDocument();
-    expect(renameBodies).toEqual([]);
-  });
-});
-
-test('an estimate it cannot read is refused before anything is sent', async () => {
-  const user = await openTasksPage();
-
-  await user.click(screen.getByRole('button', { name: 'Rename Review the check-in flow' }));
-  await user.type(screen.getByRole('textbox', { name: 'Estimate' }), 'soon');
-  await user.click(screen.getByRole('button', { name: /Save/ }));
-
-  expect(await screen.findByText('Check the estimate')).toBeInTheDocument();
-});
-
-test('deleting a task asks first and names its subtasks', async () => {
-  let isDeleted = false;
-  backendServer.use(
-    http.delete('/backend/tasks/task-plan', () => {
-      isDeleted = true;
-      return answerWith(todayTasks.filter((task) => task.id === 'task-review'));
-    }),
-  );
-  const user = await openTasksPage();
-
-  await user.click(screen.getByRole('button', { name: 'Delete Plan the backend' }));
-  const deleteDialog = screen.getByRole('dialog', { name: 'Delete task', hidden: true });
-  expect(within(deleteDialog).getByText('Delete “Plan the backend”?')).toBeInTheDocument();
-  expect(within(deleteDialog).getByText(/Its 1 subtask is deleted with it/)).toBeInTheDocument();
-  await user.click(within(deleteDialog).getByRole('button', { name: /Delete task/, hidden: true }));
-
-  await waitFor(() => expect(screen.queryByText('Plan the backend')).not.toBeInTheDocument());
-  expect(isDeleted).toBe(true);
-});
-
 test('the Open view hides done tasks and is remembered on this device', async () => {
-  currentTasksByGroupId['group-today'] = todayTasks.map((task) =>
+  backendState.tasksByGroupId['group-today'] = todayTasks.map((task) =>
     task.id === 'task-review' ? { ...task, isDone: true } : task,
   );
   const user = await openTasksPage();
@@ -462,7 +259,7 @@ test('Start runs a task, and finishing it with Mark it done completes it and its
       const finishedTasks = todayTasks.map((task) =>
         task.id === 'task-plan' || task.parentId === 'task-plan' ? { ...task, isDone: true } : task,
       );
-      currentTasksByGroupId['group-today'] = finishedTasks;
+      backendState.tasksByGroupId['group-today'] = finishedTasks;
       runningRecords = [];
       return HttpResponse.json({
         event: { id: 'event-plan', endsAt: new Date().toISOString() },
@@ -505,15 +302,9 @@ test('creating a group sends its name and opens it', async () => {
   backendServer.use(
     http.post('/backend/task-groups', async ({ request }) => {
       receivedBody = await request.json();
-      const createdGroup: TaskGroup = {
-        ...NO_GROUP_RULES,
-        id: 'group-chinese',
-        name: 'Chinese',
-        openTaskCount: 0,
-        taskCount: 0,
-      };
-      currentGroups = [createdGroup, ...currentGroups];
-      currentTasksByGroupId['group-chinese'] = [];
+      const createdGroup = taskGroup('group-chinese', 'Chinese', 0);
+      backendState.groups = [createdGroup, ...backendState.groups];
+      backendState.tasksByGroupId['group-chinese'] = [];
       return HttpResponse.json(createdGroup, { status: 201 });
     }),
   );
@@ -545,7 +336,8 @@ test('group settings rename the group', async () => {
   );
   const user = await openTasksPage();
 
-  await user.click(screen.getByRole('button', { name: 'Group settings' }));
+  await user.click(screen.getByRole('button', { name: 'Group actions' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Group settings', hidden: true }));
   const settingsDialog = screen.getByRole('dialog', { name: 'Group settings', hidden: true });
   const nameInput = within(settingsDialog).getByRole('textbox', { name: 'Name', hidden: true });
   await user.clear(nameInput);
@@ -559,13 +351,14 @@ test('group settings rename the group', async () => {
 test('deleting a group asks first, then opens the next one', async () => {
   backendServer.use(
     http.delete('/backend/task-groups/group-today', () => {
-      currentGroups = currentGroups.filter((group) => group.id !== 'group-today');
+      backendState.groups = backendState.groups.filter((group) => group.id !== 'group-today');
       return HttpResponse.json({ status: 'deleted' });
     }),
   );
   const user = await openTasksPage();
 
-  await user.click(screen.getByRole('button', { name: 'Group settings' }));
+  await user.click(screen.getByRole('button', { name: 'Group actions' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Group settings', hidden: true }));
   await user.click(
     within(screen.getByRole('dialog', { name: 'Group settings', hidden: true })).getByRole(
       'button',
@@ -585,7 +378,7 @@ test('deleting a group asks first, then opens the next one', async () => {
 });
 
 test('with no groups it offers to create or import one', async () => {
-  currentGroups = [];
+  backendState.groups = [];
   renderWithToaster(<TasksPage />);
 
   expect(await screen.findByText('No groups yet')).toBeInTheDocument();
@@ -607,14 +400,9 @@ const movedAnswer = (tasks: TaskRecord[], affectedGroups: unknown[] = []) =>
   HttpResponse.json({ ...groupTasksOf(todayGroup, tasks), affectedGroups });
 
 const topLevelNames = () =>
-  [...document.querySelectorAll('ul[aria-label="Tasks"] > li > .group\\/row .min-w-0.flex-1')].map(
+  [...document.querySelectorAll('ul[aria-label="Tasks"] > li > .group\\/row [data-task-name]')].map(
     (nameElement) => nameElement.textContent,
   );
-
-const openTaskMenu = async (user: ReturnType<typeof userEvent.setup>, taskName: string) => {
-  await user.click(screen.getByRole('button', { name: `More actions for ${taskName}` }));
-  return screen.getByRole('menu', { name: 'Task actions', hidden: true });
-};
 
 test('Move down in the task menu moves the task one place down', async () => {
   const readMoveBody = captureMove('task-plan', () =>
@@ -635,76 +423,6 @@ test('Move down in the task menu moves the task one place down', async () => {
   expect(readMoveBody()).toEqual({ groupId: 'group-today', parentId: null, position: 1 });
 });
 
-test('Planning in the task menu saves priority, due and window and shows them on the row', async () => {
-  let receivedBody: unknown;
-  backendServer.use(
-    http.patch('/backend/tasks/task-review', async ({ request }) => {
-      receivedBody = await request.json();
-      return answerWith(
-        todayTasks.map((task) =>
-          task.id === 'task-review'
-            ? {
-                ...task,
-                priority: 'high',
-                due: { date: '2030-01-08', time: '17:00' },
-                planBetween: { start: '22:00', end: '02:00' },
-              }
-            : task,
-        ),
-      );
-    }),
-  );
-  const user = await openTasksPage();
-
-  const taskMenu = await openTaskMenu(user, 'Review the check-in flow');
-  await user.click(within(taskMenu).getByRole('menuitem', { name: 'Planning…', hidden: true }));
-  const planningDialog = screen.getByRole('dialog', {
-    name: 'Planning for Review the check-in flow',
-    hidden: true,
-  });
-  await user.click(within(planningDialog).getByRole('radio', { name: 'High', hidden: true }));
-  fireEvent.change(within(planningDialog).getByLabelText('Due'), {
-    target: { value: '2030-01-08' },
-  });
-  fireEvent.change(within(planningDialog).getByLabelText('Time'), { target: { value: '17:00' } });
-  fireEvent.change(within(planningDialog).getByLabelText('Plan between start'), {
-    target: { value: '22:00' },
-  });
-  fireEvent.change(within(planningDialog).getByLabelText('Plan between end'), {
-    target: { value: '02:00' },
-  });
-  await user.click(within(planningDialog).getByRole('button', { name: 'Save', hidden: true }));
-
-  const reviewRow = taskRow('Review the check-in flow');
-  await waitFor(() => expect(within(reviewRow).getByText('High')).toBeInTheDocument());
-  expect(within(reviewRow).getByText('22:00–02:00')).toBeInTheDocument();
-  expect(within(reviewRow).getByText(/17:00/)).toBeInTheDocument();
-  expect(receivedBody).toEqual({
-    priority: 'high',
-    due: { date: '2030-01-08', time: '17:00' },
-    planBetween: { start: '22:00', end: '02:00' },
-  });
-});
-
-test('a due time without a date is refused, and subtasks offer no Planning', async () => {
-  const user = await openTasksPage();
-
-  const taskMenu = await openTaskMenu(user, 'Review the check-in flow');
-  await user.click(within(taskMenu).getByRole('menuitem', { name: 'Planning…', hidden: true }));
-  const planningDialog = screen.getByRole('dialog', {
-    name: 'Planning for Review the check-in flow',
-    hidden: true,
-  });
-  fireEvent.change(within(planningDialog).getByLabelText('Time'), { target: { value: '09:00' } });
-  await user.click(within(planningDialog).getByRole('button', { name: 'Save', hidden: true }));
-  expect(await screen.findByText('Pick a due date')).toBeInTheDocument();
-
-  const subtaskMenu = await openTaskMenu(user, 'Create the Supabase project');
-  expect(
-    within(subtaskMenu).queryByRole('menuitem', { name: 'Planning…', hidden: true }),
-  ).toBeNull();
-});
-
 test('Move up is off for the first task in its list', async () => {
   const user = await openTasksPage();
 
@@ -713,7 +431,7 @@ test('Move up is off for the first task in its list', async () => {
   expect(within(taskMenu).getByRole('menuitem', { name: 'Move up', hidden: true })).toBeDisabled();
 });
 
-test('dragging a task onto another row puts it in that place', async () => {
+test('dragging a task shows where it will land and puts it there', async () => {
   const readMoveBody = captureMove('task-review', () =>
     movedAnswer([
       { ...todayTasks[0], position: 1 } as TaskRecord,
@@ -733,8 +451,18 @@ test('dragging a task onto another row puts it in that place', async () => {
   fireEvent.dragStart(within(taskRow('Review the check-in flow')).getByTitle('Drag to reorder'), {
     dataTransfer,
   });
-  fireEvent.dragOver(taskRow('Plan the backend'), { dataTransfer });
-  fireEvent.drop(taskRow('Plan the backend'), { dataTransfer });
+  const planRow = taskRow('Plan the backend');
+  vi.spyOn(planRow, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 44));
+  const dragAt = (dragEventName: 'dragOver' | 'drop', clientY: number) => {
+    const dragEvent = createEvent[dragEventName](planRow, { dataTransfer });
+    Object.defineProperty(dragEvent, 'clientY', { value: clientY });
+    fireEvent(planRow, dragEvent);
+  };
+  dragAt('dragOver', 140);
+  expect(planRow.querySelector('[data-drop-line="below"]')).toBeInTheDocument();
+  dragAt('dragOver', 105);
+  expect(planRow.querySelector('[data-drop-line="above"]')).toBeInTheDocument();
+  dragAt('drop', 105);
 
   await waitFor(() =>
     expect(topLevelNames()).toEqual(['Review the check-in flow', 'Plan the backend']),
@@ -763,7 +491,24 @@ test('Move to puts a task under a task in another group and updates both counts'
 
   await waitFor(() => expect(screen.queryByText('Plan the backend')).not.toBeInTheDocument());
   expect(readMoveBody()).toEqual({ groupId: 'group-daibx', parentId: 'task-ship', position: 0 });
-  expect(within(screen.getByRole('button', { name: /DaiBX/ })).getByText('3')).toBeInTheDocument();
+  expect(within(screen.getByRole('button', { name: /^DaiBX/ })).getByText('3')).toBeInTheDocument();
+});
+
+test('Move to says when a group’s tasks fail to load, and loads them on Try again', async () => {
+  const user = await openTasksPage();
+  const taskMenu = await openTaskMenu(user, 'Plan the backend');
+  await user.click(within(taskMenu).getByRole('menuitem', { name: 'Move to…', hidden: true }));
+  const moveDialog = screen.getByRole('dialog', { name: 'Move Plan the backend', hidden: true });
+  backendServer.use(http.get('/backend/task-groups/:groupId/tasks', serverProblem, { once: true }));
+
+  await user.click(within(moveDialog).getByText('DaiBX'));
+  const moveAlert = await within(moveDialog).findByRole('alert', { hidden: true });
+  expect(
+    within(moveDialog).getByRole('button', { name: 'Move task', hidden: true }),
+  ).toBeDisabled();
+  await user.click(within(moveAlert).getByRole('button', { name: 'Try again', hidden: true }));
+
+  expect(await within(moveDialog).findByText('Under Ship the frontend')).toBeInTheDocument();
 });
 
 const chooseImportFile = async (
@@ -792,13 +537,7 @@ test('importing a plan file previews it, sends it as it is and opens the new gro
   backendServer.use(
     http.post('/backend/task-groups/import', async ({ request }) => {
       receivedBody = await request.json();
-      const importedGroup: TaskGroup = {
-        ...NO_GROUP_RULES,
-        id: 'group-imported',
-        name: 'Today',
-        openTaskCount: 3,
-        taskCount: 3,
-      };
+      const importedGroup = taskGroup('group-imported', 'Today', 3);
       return HttpResponse.json(
         groupTasksOf(importedGroup, [
           taskRecord('i1', 'DaiBX – Wire the page', null, 0),
@@ -866,40 +605,8 @@ describe('group schedules', () => {
     timetable: { ...ALWAYS_DUE_TIMETABLE, dueNow: false, nextShowsAt: inMillis(86_400_000) },
   });
 
-  test('Due now hides a group that is not due, All groups shows when it is next', async () => {
-    currentGroups = [structuredClone(todayGroup), notDueDaibxGroup()];
-    const user = await openTasksPage();
-
-    expect(screen.queryByRole('button', { name: /DaiBX/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: 'All groups' }));
-
-    const daibxButton = screen.getByRole('button', { name: /DaiBX/ });
-    expect(within(daibxButton).getByText(/^Next: /)).toBeInTheDocument();
-    expect(window.localStorage.getItem('daibx:group-view')).toBe('all');
-  });
-
-  test('the group view is remembered on this device', async () => {
-    window.localStorage.setItem('daibx:group-view', 'all');
-    currentGroups = [structuredClone(todayGroup), notDueDaibxGroup()];
-    await openTasksPage();
-
-    expect(screen.getByRole('radio', { name: 'All groups' })).toBeChecked();
-    expect(screen.getByRole('button', { name: /DaiBX/ })).toBeInTheDocument();
-  });
-
-  test('with nothing due it offers to show all groups, and the open group says it is not due', async () => {
-    currentGroups = [{ ...notDueDaibxGroup(), id: 'group-today', name: 'Today' }];
-    const user = await openTasksPage();
-
-    expect(screen.getByText('Nothing due now')).toBeInTheDocument();
-    expect(screen.getByText('Not due now')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show all groups' }));
-
-    expect(screen.getByRole('radio', { name: 'All groups' })).toBeChecked();
-  });
-
   test('the list refreshes itself when a group stops being due', async () => {
-    currentGroups = [
+    backendState.groups = [
       {
         ...todayGroup,
         shows: { repeat: { ...EVERY_DAY }, windowStart: '06:00', windowEnd: '12:00' },
@@ -907,15 +614,17 @@ describe('group schedules', () => {
       },
     ];
     await openTasksPage();
-    expect(screen.queryByText('Not due now')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Not due now/ })).not.toBeInTheDocument();
 
-    currentGroups = [{ ...notDueDaibxGroup(), id: 'group-today', name: 'Today' }];
+    backendState.groups = [{ ...notDueDaibxGroup(), id: 'group-today', name: 'Today' }];
 
-    expect(await screen.findByText('Not due now', {}, { timeout: 3_000 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: /^Not due now/ }, { timeout: 3_000 }),
+    ).toBeInTheDocument();
   });
 
   test('coming back to the tab shows tasks the server has unchecked', async () => {
-    currentTasksByGroupId['group-today'] = todayTasks.map((task) =>
+    backendState.tasksByGroupId['group-today'] = todayTasks.map((task) =>
       task.id === 'task-review' ? { ...task, isDone: true } : task,
     );
     await openTasksPage();
@@ -925,7 +634,7 @@ describe('group schedules', () => {
       });
     expect(reviewCheckbox()).toBeChecked();
 
-    currentTasksByGroupId['group-today'] = structuredClone(todayTasks);
+    backendState.tasksByGroupId['group-today'] = structuredClone(todayTasks);
     document.dispatchEvent(new Event('visibilitychange'));
 
     await waitFor(() => expect(reviewCheckbox()).not.toBeChecked());
@@ -950,34 +659,22 @@ describe('group schedules', () => {
     backendServer.use(
       http.post('/backend/task-groups', async ({ request }) => {
         receivedBody = await request.json();
-        const createdGroup: TaskGroup = {
-          ...NO_GROUP_RULES,
-          id: 'group-practice',
-          name: 'Practice',
-          openTaskCount: 0,
-          taskCount: 0,
-        };
-        currentGroups = [createdGroup, ...currentGroups];
-        currentTasksByGroupId['group-practice'] = [];
+        const createdGroup = taskGroup('group-practice', 'Practice', 0);
+        backendState.groups = [createdGroup, ...backendState.groups];
+        backendState.tasksByGroupId['group-practice'] = [];
         return HttpResponse.json(createdGroup, { status: 201 });
       }),
     );
     const user = await openTasksPage();
 
     const newGroupDialog = await openNewGroupDialog(user);
-    fireEvent.change(within(newGroupDialog).getByLabelText('Shows from'), {
-      target: { value: '06:00' },
-    });
-    fireEvent.change(within(newGroupDialog).getByLabelText('Shows until'), {
-      target: { value: '12:00' },
-    });
+    await pickTime(user, within(newGroupDialog).getByLabelText(/^Shows from, /), '06:00');
+    await pickTime(user, within(newGroupDialog).getByLabelText(/^Shows until, /), '12:00');
     await user.selectOptions(
       within(newGroupDialog).getByRole('combobox', { name: 'Unchecks', hidden: true }),
       'daily',
     );
-    fireEvent.change(within(newGroupDialog).getByLabelText('At'), {
-      target: { value: '04:00' },
-    });
+    await pickTime(user, within(newGroupDialog).getByLabelText('At'), '04:00');
     await user.click(
       within(newGroupDialog).getByRole('button', { name: 'Create group', hidden: true }),
     );
@@ -988,6 +685,7 @@ describe('group schedules', () => {
       shows: { repeat: EVERY_DAY, windowStart: '06:00', windowEnd: '12:00' },
       unchecks: { repeat: EVERY_DAY, time: '04:00' },
     });
+    expect(within(newGroupDialog).queryByLabelText(/^Shows from, 6:00 AM/)).toBeNull();
   });
 
   test('a window with only a start is refused before anything is sent', async () => {
@@ -1001,9 +699,7 @@ describe('group schedules', () => {
     const user = await openTasksPage();
 
     const newGroupDialog = await openNewGroupDialog(user);
-    fireEvent.change(within(newGroupDialog).getByLabelText('Shows from'), {
-      target: { value: '06:00' },
-    });
+    await pickTime(user, within(newGroupDialog).getByLabelText(/^Shows from, /), '06:00');
     await user.click(
       within(newGroupDialog).getByRole('button', { name: 'Create group', hidden: true }),
     );

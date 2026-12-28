@@ -1,12 +1,14 @@
 'use client';
 
+import DateField from '@/core/components/molecules/date-field';
+import TimeField from '@/core/components/molecules/time-field';
 import { CalendarCheck2, Clock3, Hourglass, PencilLine } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import Button from '@/core/components/atoms/button';
 import Checkbox from '@/core/components/atoms/checkbox';
-import Input from '@/core/components/atoms/input';
 import PopoverPanel from '@/core/components/molecules/popover-panel';
 import joinClassNames from '@/core/class-names';
+import { formatClockTime, padTwo } from '@/core/clock-time';
 import {
   initialEndChoice,
   type EndChoice,
@@ -40,46 +42,50 @@ const EndTimeOption = ({
   const isSelected = choice === selectedChoice;
   const titleId = useId();
   return (
-    <label
+    <div
       className={joinClassNames(
-        'grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-xl border p-3 transition-colors duration-150',
+        'grid rounded-xl border transition-colors duration-150',
         isSelected
           ? 'border-primary bg-primary-soft/60'
           : 'border-border hover:border-border-strong',
       )}
     >
-      <span
-        className={joinClassNames(
-          'mt-0.5 inline-flex size-8 items-center justify-center rounded-lg [&_svg]:size-4',
-          isSelected
-            ? 'bg-primary text-primary-foreground'
-            : 'bg-surface-strong text-muted-foreground',
-        )}
-      >
-        {icon}
-      </span>
-      <span className="grid min-w-0 gap-0.5">
-        <span id={titleId} className="text-sm font-medium text-foreground">
-          {title}
+      <label className="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 p-3">
+        <span
+          className={joinClassNames(
+            'mt-0.5 inline-flex size-8 items-center justify-center rounded-lg [&_svg]:size-4',
+            isSelected
+              ? 'bg-primary text-primary-foreground'
+              : 'bg-surface-strong text-muted-foreground',
+          )}
+        >
+          {icon}
         </span>
-        <span className="text-[13px] text-muted-foreground">{detail}</span>
-        {children}
-      </span>
-      <input
-        type="radio"
-        name={fieldName}
-        value={choice}
-        aria-labelledby={titleId}
-        checked={isSelected}
-        onChange={() => onSelect(choice)}
-        className="mt-1 size-4 accent-primary"
-      />
-    </label>
+        <span className="grid min-w-0 gap-0.5">
+          <span id={titleId} className="text-sm font-medium text-foreground">
+            {title}
+          </span>
+          <span className="text-[13px] text-muted-foreground">{detail}</span>
+        </span>
+        <input
+          type="radio"
+          name={fieldName}
+          value={choice}
+          aria-labelledby={titleId}
+          checked={isSelected}
+          onChange={() => onSelect(choice)}
+          className="mt-1 size-4 accent-primary"
+        />
+      </label>
+      {children === undefined ? null : <div className="px-3 pb-3 sm:pl-14">{children}</div>}
+    </div>
   );
 };
 
-const formatClock = (moment: Date): string =>
-  `${String(moment.getHours()).padStart(2, '0')}:${String(moment.getMinutes()).padStart(2, '0')}`;
+const clockValue = (moment: Date): string =>
+  `${padTwo(moment.getHours())}:${padTwo(moment.getMinutes())}`;
+
+const formatClock = (moment: Date): string => formatClockTime(clockValue(moment));
 
 const dateInputValue = (moment: Date): string =>
   `${moment.getFullYear()}-${String(moment.getMonth() + 1).padStart(2, '0')}-${String(moment.getDate()).padStart(2, '0')}`;
@@ -186,24 +192,24 @@ const FinishForm = ({
           title="Set it myself"
           detail="Any moment between the start and now."
         >
-          <span className="mt-2 grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-2">
-            <Input
-              type="date"
+          <div
+            className="grid gap-2 sm:grid-cols-2"
+            onFocusCapture={() => setSelectedChoice('custom')}
+          >
+            <DateField
+              id="finish-end-day"
               name={`${endFieldPrefix}-day`}
-              defaultValue={dateInputValue(now)}
-              aria-label="End day"
-              className="h-9"
-              onFocus={() => setSelectedChoice('custom')}
+              label="End day"
+              value={dateInputValue(now)}
             />
-            <Input
-              type="time"
+            <TimeField
+              id="finish-end-time"
               name={`${endFieldPrefix}-time`}
-              defaultValue={formatClock(now)}
-              aria-label="End time"
-              className="h-9"
-              onFocus={() => setSelectedChoice('custom')}
+              label="End time"
+              value={clockValue(now)}
+              minuteStep={1}
             />
-          </span>
+          </div>
         </EndTimeOption>
       </fieldset>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
@@ -222,7 +228,7 @@ const FinishForm = ({
           <Button variant="ghost" popoverTarget={dialogId} popoverTargetAction="hide">
             Keep it running
           </Button>
-          <Button type="submit" disabled={isFinishing}>
+          <Button type="submit" disabled={isFinishing} aria-busy={isFinishing}>
             {isFinishing ? 'Finishing…' : submitLabel}
           </Button>
         </div>

@@ -3,6 +3,8 @@
 import { Bell, Settings } from 'lucide-react';
 import Button from '@/core/components/atoms/button';
 import IconButton from '@/core/components/atoms/icon-button';
+import LoadingStatus from '@/core/components/molecules/loading-status';
+import SkeletonText from '@/core/components/molecules/skeleton-text';
 import hidePopover from '@/core/popover';
 import ThisDeviceBadge from '@/features/notifications/components/this-device-badge';
 import thisDeviceStatus, {
@@ -27,7 +29,11 @@ const NotificationBell = () => {
 
   return (
     <>
-      <IconButton label="Notifications" popoverTarget={NOTIFICATION_BELL_PANEL_ID}>
+      <IconButton
+        label="Notifications"
+        popoverTarget={NOTIFICATION_BELL_PANEL_ID}
+        className="pointer-coarse:-mr-1.5 pointer-coarse:size-11"
+      >
         <Bell />
       </IconButton>
       <div
@@ -45,9 +51,13 @@ const NotificationBell = () => {
             <h2 className="text-sm font-semibold text-foreground">Notifications</h2>
             {status === null ? null : <ThisDeviceBadge status={status} />}
           </div>
-          <p className="text-[13px] text-muted-foreground">
-            {status === null ? 'Checking this device…' : bellDescriptions[status]}
-          </p>
+          {status === null ? (
+            <LoadingStatus label="Checking this device">
+              <SkeletonText size="caption" className="w-56" />
+            </LoadingStatus>
+          ) : (
+            <p className="text-[13px] text-muted-foreground">{bellDescriptions[status]}</p>
+          )}
           <div
             className="flex flex-wrap gap-2"
             onClick={(clickEvent) => {
@@ -57,7 +67,12 @@ const NotificationBell = () => {
             }}
           >
             {status === 'off' ? (
-              <Button size="sm" disabled={isTurningOn} onClick={() => void handleTurnOn()}>
+              <Button
+                size="sm"
+                disabled={isTurningOn}
+                aria-busy={isTurningOn}
+                onClick={() => void handleTurnOn()}
+              >
                 {isTurningOn ? 'Turning on…' : 'Turn on'}
               </Button>
             ) : null}

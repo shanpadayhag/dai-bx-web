@@ -4,6 +4,8 @@ import { afterEach, vi } from 'vitest';
 
 afterEach(() => cleanup());
 
+HTMLElement.prototype.setPointerCapture ??= () => undefined;
+
 window.matchMedia ??= vi.fn((mediaQuery: string) => ({
   matches: false,
   media: mediaQuery,
@@ -38,6 +40,12 @@ if (typeof HTMLElement.prototype.showPopover !== 'function') {
     if (isOpen) this.hidePopover();
     else this.showPopover();
     return !isOpen;
+  };
+  const matchesSelector = Element.prototype.matches;
+  Element.prototype.matches = function matches(this: Element, selector: string): this is never {
+    return selector === ':popover-open'
+      ? this instanceof HTMLElement && this.style.display === 'block'
+      : matchesSelector.call(this, selector);
   };
   document.addEventListener('click', (clickEvent) => {
     const popoverTrigger =

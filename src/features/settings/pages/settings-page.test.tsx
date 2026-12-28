@@ -1,3 +1,4 @@
+import { pickTime } from '@/test-support/pick-values';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -7,6 +8,8 @@ import SettingsPage from '@/features/settings/pages/settings-page';
 import TrackingProvider from '@/features/tracking/components/tracking-provider';
 import type TimeTrackingSettings from '@/features/tracking/entities/time-tracking-settings';
 import startBackendServer from '@/test-support/backend-server';
+import holdAnswers from '@/test-support/hold-answers';
+import serverProblem from '@/test-support/server-problem';
 import renderWithToaster from '@/test-support/render-with-toaster';
 
 const routerReplace = vi.hoisted(() => vi.fn());
@@ -117,7 +120,7 @@ test('a link to a section brings that section into view once the settings load',
 
   await openSettings();
 
-  expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
   expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById('notifications'));
   window.history.replaceState(null, '', '/settings');
 });
@@ -306,7 +309,7 @@ test('the time tracking settings show what is saved, and each change saves', asy
   const user = await openSettings();
   const checkInSwitch = screen.getByRole('switch', { name: 'Check in on running items' });
   expect(checkInSwitch).toHaveAttribute('aria-checked', 'true');
-  expect(screen.getByLabelText('Day ends')).toHaveValue('02:00');
+  expect(screen.getByRole('button', { name: 'Day ends, 2:00 AM' })).toBeInTheDocument();
 
   await user.click(checkInSwitch);
   await waitFor(() => expect(checkInSwitch).toHaveAttribute('aria-checked', 'false'));
@@ -315,8 +318,7 @@ test('the time tracking settings show what is saved, and each change saves', asy
   await user.clear(firstCheckInInput);
   await user.type(firstCheckInInput, '45{Enter}');
   await user.click(screen.getByRole('radio', { name: 'Studies' }));
-  fireEvent.change(screen.getByLabelText('Day starts'), { target: { value: '09:30' } });
-  fireEvent.blur(screen.getByLabelText('Day starts'));
+  await pickTime(user, screen.getByRole('button', { name: /^Day starts, / }), '09:30');
 
   await waitFor(() =>
     expect(timeTrackingPatches).toEqual([
@@ -338,8 +340,7 @@ test('planning hours start as the working hours, take a custom week with a day o
   const sundaySwitch = await screen.findByRole('switch', { name: 'Plan on Sunday' });
   await user.click(sundaySwitch);
   await waitFor(() => expect(sundaySwitch).toHaveAttribute('aria-checked', 'false'));
-  fireEvent.change(screen.getByLabelText('Monday starts'), { target: { value: '10:00' } });
-  fireEvent.blur(screen.getByLabelText('Monday starts'));
+  await pickTime(user, screen.getByRole('button', { name: /^Monday starts, / }), '10:00');
   await waitFor(() => expect(timeTrackingPatches).toHaveLength(3));
   await user.click(screen.getByRole('switch', { name: 'Plan in my working hours' }));
 
@@ -365,13 +366,12 @@ test('a planning day that starts when it ends is refused', async () => {
     ...currentTimeTrackingSettings,
     planningHours: Array.from({ length: 7 }, () => ({ start: '09:00', end: '17:00' })),
   };
-  await openSettings();
+  const user = await openSettings();
 
-  fireEvent.change(screen.getByLabelText('Tuesday ends'), { target: { value: '09:00' } });
-  fireEvent.blur(screen.getByLabelText('Tuesday ends'));
+  await pickTime(user, screen.getByRole('button', { name: 'Tuesday ends, 5:00 PM' }), '09:00');
 
   expect(await screen.findByText('Check the hours')).toBeInTheDocument();
-  expect(screen.getByLabelText('Tuesday ends')).toHaveValue('17:00');
+  expect(screen.getByRole('button', { name: 'Tuesday ends, 5:00 PM' })).toBeInTheDocument();
   expect(timeTrackingPatches).toEqual([]);
 });
 
@@ -423,7 +423,7 @@ test('a shorter check-in gap brings the next check-in forward', async () => {
     await user.type(intervalInput, '15{Enter}');
 
     expect(await screen.findByRole('region', { name: 'Check-in' })).toHaveTextContent(
-      'Were you on “Write the changelog” since 17:20?',
+      'Were you on “Write the changelog” since 5:20 PM?',
     );
   } finally {
     vi.useRealTimers();
@@ -462,4 +462,49 @@ test('a calendar time zone the server refuses is put back', async () => {
     expect(screen.getByRole('switch', { name: 'Use device time zone' })).toBeChecked(),
   );
   expect(screen.queryByLabelText('Calendar time zone')).not.toBeInTheDocument();
+});
+
+test('the settings show they are loading, then load again after a failure', async () => {
+  const { answersReleased, releaseAnswers } = holdAnswers();
+  backendServer.use(
+    http.get(
+      '/backend/account',
+      async () => {
+        await answersReleased;
+        return serverProblem();
+      },
+      { once: true },
+    ),
+  );
+  renderWithToaster(<SettingsPage />);
+
+  expect(screen.getByRole('status')).toHaveTextContent('Loading your settings');
+  expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  releaseAnswers();
+  await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+  expect(await screen.findByText('shan@daibx.test')).toBeVisible();
+});
+
+test('the notifications section shows it is loading, then loads again after a failure', async () => {
+  const { answersReleased, releaseAnswers } = holdAnswers();
+  let isFailing = true;
+  backendServer.use(
+    http.get('/backend/account/notifications', async () => {
+      await answersReleased;
+      return isFailing ? serverProblem() : undefined;
+    }),
+  );
+  await openSettings();
+  const section = screen.getByRole('heading', { name: 'Notifications' }).closest('section');
+  if (section === null) throw new Error('the notifications section is missing');
+
+  expect(within(section).getByRole('status')).toHaveTextContent('Loading notifications');
+  expect(within(section).queryByText(/No device gets notifications yet/)).toBeNull();
+  releaseAnswers();
+  const retryButton = await within(section).findByRole('button', { name: 'Try again' });
+  isFailing = false;
+  await userEvent.click(retryButton);
+
+  expect(await within(section).findByText(/No device gets notifications yet/)).toBeVisible();
 });

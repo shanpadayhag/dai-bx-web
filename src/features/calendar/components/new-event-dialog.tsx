@@ -1,3 +1,5 @@
+import { hourAfter } from '@/core/clock-time';
+import { clockTimeInZone } from '@/core/time-zone';
 import { useState, type FormEvent } from 'react';
 import type { Category } from '@/core/category';
 import Button from '@/core/components/atoms/button';
@@ -35,6 +37,9 @@ const NewEventForm = ({
 }: NewEventDialogProps) => {
   const draftDate = partsInZone(draftTimes?.startsAt ?? now, calendarTimeZone).calendarDate;
   const [typedStartDate, setTypedStartDate] = useState('');
+  const [startTime, setStartTime] = useState(
+    draftTimes === null ? '' : clockTimeInZone(draftTimes.startsAt, calendarTimeZone),
+  );
 
   return (
     <form noValidate className="grid gap-5 p-5" onSubmit={onSubmit}>
@@ -56,11 +61,13 @@ const NewEventForm = ({
           timeZone={calendarTimeZone}
           minuteStep={15}
           onChangeDate={setTypedStartDate}
+          onChangeTime={setStartTime}
         />
         <DateTimeField
           label="Ends"
           idPrefix={`${fieldPrefix}-ends`}
           moment={draftTimes?.endsAt ?? null}
+          suggestedTime={hourAfter(startTime)}
           timeZone={calendarTimeZone}
           minuteStep={15}
         />
@@ -85,8 +92,8 @@ const NewEventForm = ({
         <Button variant="ghost" popoverTarget={dialogId} popoverTargetAction="hide">
           Cancel
         </Button>
-        <Button type="submit" disabled={isSaving}>
-          {isSaving ? 'Adding…' : 'Add event'}
+        <Button type="submit" disabled={isSaving} aria-busy={isSaving}>
+          Add event
         </Button>
       </div>
     </form>

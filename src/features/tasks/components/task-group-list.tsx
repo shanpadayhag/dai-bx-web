@@ -1,142 +1,235 @@
-import { CalendarClock, Plus, Upload } from 'lucide-react';
-import joinClassNames from '@/core/class-names';
-import SegmentedControl from '@/core/components/molecules/segmented-control';
 import {
-  describeGroupAvailability,
-  type GroupView,
-} from '@/features/tasks/entities/group-schedule';
-import TaskGroup from '@/features/tasks/entities/task-group';
+  ChevronRight,
+  MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Upload,
+} from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import Button from '@/core/components/atoms/button';
+import IconButton from '@/core/components/atoms/icon-button';
+import joinClassNames from '@/core/class-names';
+import { describeGroupAvailability } from '@/features/tasks/entities/group-schedule';
+import { groupSections } from '@/features/tasks/entities/group-sections';
+import type TaskGroup from '@/features/tasks/entities/task-group';
 
-const GROUP_VIEW_LABELS: Record<GroupView, string> = { due: 'Due now', all: 'All groups' };
-
-type TaskGroupListProps = {
+export type TaskGroupListProps = {
   taskGroups: readonly TaskGroup[];
   selectedTaskGroupId: TaskGroup['id'] | null;
   newGroupDialogId: string;
-  groupView: GroupView;
+  importGroupDialogId: string;
+  actionsMenuId: string;
   now: Date;
   timeZone: string;
+  isNotDueOpen: boolean;
+  isCollapsed: boolean;
+  isCollapsible: boolean;
+  onSetCollapsed: (isCollapsed: boolean) => void;
+  onSetNotDueOpen: (isOpen: boolean) => void;
   onSelectTaskGroup: (taskGroupId: TaskGroup['id']) => void;
-  onChooseGroupView: (groupView: GroupView) => void;
+  onOpenGroupActions: (taskGroupId: TaskGroup['id']) => void;
+  onShowGroup: (taskGroupId: TaskGroup['id']) => void;
 };
+
+type SectionToggleProps = {
+  label: string;
+  groupCount: number;
+  isOpen: boolean;
+  onToggle: () => void;
+};
+
+const headerButtonClassName = 'size-7 rounded-md [&_svg]:size-3.5 pointer-coarse:size-11';
+const sectionLabelClassName = 'px-2.5 text-xs font-medium text-muted-foreground';
+
+const SectionToggle = ({ label, groupCount, isOpen, onToggle }: SectionToggleProps) => (
+  <button
+    type="button"
+    aria-expanded={isOpen}
+    onClick={onToggle}
+    className={joinClassNames(
+      sectionLabelClassName,
+      'flex h-8 w-full items-center gap-1 rounded-[10px] text-left hover:text-foreground focus-visible:ring-4 focus-visible:ring-primary/25 focus-visible:outline-none pointer-coarse:h-11',
+    )}
+  >
+    <ChevronRight
+      className={joinClassNames(
+        '-ml-1 size-3.5 transition-transform duration-150 motion-reduce:transition-none',
+        isOpen && 'rotate-90',
+      )}
+    />
+    <span className="flex-1">{label}</span>
+    <span className="tabular-nums">{groupCount}</span>
+  </button>
+);
 
 const TaskGroupList = ({
   taskGroups,
   selectedTaskGroupId,
   newGroupDialogId,
-  groupView,
+  importGroupDialogId,
+  actionsMenuId,
   now,
   timeZone,
+  isNotDueOpen,
+  isCollapsed,
+  isCollapsible,
+  onSetCollapsed,
+  onSetNotDueOpen,
   onSelectTaskGroup,
-  onChooseGroupView,
+  onOpenGroupActions,
+  onShowGroup,
 }: TaskGroupListProps) => {
-  const shownTaskGroups =
-    groupView === 'due' ? taskGroups.filter((taskGroup) => taskGroup.timetable.dueNow) : taskGroups;
+  const [isHiddenOpen, setIsHiddenOpen] = useState(false);
+  const { dueGroups, notDueGroups, hiddenGroups } = groupSections(taskGroups);
+  const collapseLabel = isCollapsed ? 'Keep the group list open' : 'Collapse the group list';
+
+  const renderGroup = (taskGroup: TaskGroup, note: string | null, rowAction: ReactNode) => {
+    const isSelected = taskGroup.id === selectedTaskGroupId;
+    return (
+      <li
+        key={taskGroup.id}
+        className={joinClassNames(
+          'group/group-row relative flex items-center rounded-[10px] transition-colors duration-150',
+          isSelected ? 'bg-background shadow-soft' : 'hover:bg-surface-strong',
+        )}
+      >
+        <button
+          type="button"
+          aria-current={isSelected ? 'true' : undefined}
+          onClick={() => onSelectTaskGroup(taskGroup.id)}
+          className={joinClassNames(
+            'flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-left text-sm focus-visible:ring-4 focus-visible:ring-primary/25 focus-visible:outline-none pointer-coarse:min-h-11',
+            isSelected
+              ? 'font-medium text-foreground'
+              : 'text-muted-foreground group-hover/group-row:text-foreground',
+          )}
+        >
+          <span className="grid min-w-0 flex-1">
+            <span className="truncate">{taskGroup.name}</span>
+            {note === null ? null : (
+              <span className="truncate text-xs font-normal text-muted-foreground tabular-nums">
+                {note}
+              </span>
+            )}
+          </span>
+          {taskGroup.hidden ? null : (
+            <span className="text-xs text-muted-foreground tabular-nums pointer-fine:group-focus-within/group-row:opacity-0 pointer-fine:group-hover/group-row:opacity-0">
+              {taskGroup.openTaskCount}
+            </span>
+          )}
+        </button>
+        {rowAction}
+      </li>
+    );
+  };
+
+  const renderActionsButton = (taskGroup: TaskGroup) => (
+    <IconButton
+      label={`Actions for ${taskGroup.name}`}
+      popoverTarget={actionsMenuId}
+      onClick={() => onOpenGroupActions(taskGroup.id)}
+      className="size-7 pointer-coarse:size-11 pointer-fine:absolute pointer-fine:right-1 pointer-fine:opacity-0 pointer-fine:group-focus-within/group-row:opacity-100 pointer-fine:group-hover/group-row:opacity-100"
+    >
+      <MoreHorizontal />
+    </IconButton>
+  );
 
   return (
-    <div className="grid min-w-0 content-start gap-3">
-      <SegmentedControl
-        label="Which groups to show"
-        options={[GROUP_VIEW_LABELS.due, GROUP_VIEW_LABELS.all]}
-        selectedOption={GROUP_VIEW_LABELS[groupView]}
-        onSelectOption={(chosenLabel) =>
-          onChooseGroupView(chosenLabel === GROUP_VIEW_LABELS.due ? 'due' : 'all')
-        }
-        className="w-full sm:w-auto lg:w-full [&>button]:flex-1"
-      />
-      <nav
-        aria-label="Task groups"
-        className="-mx-4 flex gap-1 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:content-start lg:px-0"
-      >
-        <div className="hidden items-center justify-between px-2.5 pb-1 lg:flex">
-          <p className="text-xs font-medium text-muted-foreground">Groups</p>
-          <span className="flex items-center gap-0.5">
-            <button
-              type="button"
-              aria-label="Import a group"
-              title="Import a group"
-              popoverTarget="import-group-dialog"
-              className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-strong hover:text-foreground"
+    <nav
+      aria-label="Task groups"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3"
+    >
+      <div className="grid gap-0.5">
+        <div className="flex h-8 items-center justify-between pr-1 pointer-coarse:h-11">
+          <p className={sectionLabelClassName}>Due now</p>
+          <span className="flex items-center">
+            <IconButton
+              label="Import a group"
+              popoverTarget={importGroupDialogId}
+              className={headerButtonClassName}
             >
-              <Upload className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              aria-label="New group"
-              title="New group"
+              <Upload />
+            </IconButton>
+            <IconButton
+              label="New group"
               popoverTarget={newGroupDialogId}
-              className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-strong hover:text-foreground"
+              className={headerButtonClassName}
             >
-              <Plus className="size-3.5" />
-            </button>
+              <Plus />
+            </IconButton>
+            {isCollapsible ? (
+              <IconButton
+                label={collapseLabel}
+                onClick={() => onSetCollapsed(!isCollapsed)}
+                className={headerButtonClassName}
+              >
+                {isCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+              </IconButton>
+            ) : null}
           </span>
         </div>
-        {shownTaskGroups.length === 0 ? (
-          <div className="grid shrink-0 justify-items-start gap-1.5 rounded-[10px] px-2.5 py-2 lg:py-3">
-            <p className="flex items-center gap-2 text-sm font-medium text-foreground">
-              <CalendarClock className="size-4 text-muted-foreground" />
-              Nothing due now
-            </p>
-            <button
-              type="button"
-              onClick={() => onChooseGroupView('all')}
-              className="text-[13px] font-medium text-primary underline-offset-4 hover:underline"
-            >
-              Show all groups
-            </button>
-          </div>
-        ) : null}
-        {shownTaskGroups.map((taskGroup) => {
-          const isSelected = taskGroup.id === selectedTaskGroupId;
-          const availabilityNote = describeGroupAvailability(taskGroup, now, timeZone);
-          return (
-            <button
-              key={taskGroup.id}
-              type="button"
-              aria-current={isSelected ? 'true' : undefined}
-              onClick={() => onSelectTaskGroup(taskGroup.id)}
-              className={joinClassNames(
-                'flex min-h-9 shrink-0 items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-left text-sm transition-colors duration-150',
-                isSelected
-                  ? 'bg-background font-medium text-foreground shadow-soft'
-                  : 'text-muted-foreground hover:bg-surface-strong hover:text-foreground',
+        {dueGroups.length === 0 ? (
+          <p className="px-2.5 py-1.5 text-[13px] text-muted-foreground">No group is due now.</p>
+        ) : (
+          <ul aria-label="Due now" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+            {dueGroups.map((taskGroup) =>
+              renderGroup(taskGroup, null, renderActionsButton(taskGroup)),
+            )}
+          </ul>
+        )}
+      </div>
+      {notDueGroups.length === 0 ? null : (
+        <div className="grid gap-0.5">
+          <SectionToggle
+            label="Not due now"
+            groupCount={notDueGroups.length}
+            isOpen={isNotDueOpen}
+            onToggle={() => onSetNotDueOpen(!isNotDueOpen)}
+          />
+          {isNotDueOpen ? (
+            <ul aria-label="Not due now" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+              {notDueGroups.map((taskGroup) =>
+                renderGroup(
+                  taskGroup,
+                  describeGroupAvailability(taskGroup, now, timeZone),
+                  renderActionsButton(taskGroup),
+                ),
               )}
-            >
-              <span className="grid min-w-0 flex-1">
-                <span className="truncate">{taskGroup.name}</span>
-                {availabilityNote === null ? null : (
-                  <span className="truncate text-xs font-normal text-muted-foreground tabular-nums">
-                    {availabilityNote}
-                  </span>
-                )}
-              </span>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {taskGroup.openTaskCount}
-              </span>
-            </button>
-          );
-        })}
-        <span className="flex shrink-0 items-center gap-1 lg:hidden">
-          <button
-            type="button"
-            aria-label="New group"
-            popoverTarget={newGroupDialogId}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[10px] px-2.5 text-sm text-muted-foreground hover:bg-surface-strong hover:text-foreground"
-          >
-            <Plus className="size-4" />
-            New
-          </button>
-          <button
-            type="button"
-            popoverTarget="import-group-dialog"
-            className="inline-flex h-9 items-center gap-1.5 rounded-[10px] px-2.5 text-sm text-muted-foreground hover:bg-surface-strong hover:text-foreground"
-          >
-            <Upload className="size-4" />
-            Import
-          </button>
-        </span>
-      </nav>
-    </div>
+            </ul>
+          ) : null}
+        </div>
+      )}
+      {hiddenGroups.length === 0 ? null : (
+        <div className="grid gap-0.5">
+          <SectionToggle
+            label="Hidden"
+            groupCount={hiddenGroups.length}
+            isOpen={isHiddenOpen}
+            onToggle={() => setIsHiddenOpen(!isHiddenOpen)}
+          />
+          {isHiddenOpen ? (
+            <ul aria-label="Hidden" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+              {hiddenGroups.map((taskGroup) =>
+                renderGroup(
+                  taskGroup,
+                  null,
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Show ${taskGroup.name} again`}
+                    onClick={() => onShowGroup(taskGroup.id)}
+                    className="h-7 px-2 text-xs text-primary pointer-coarse:h-11 pointer-coarse:px-3"
+                  >
+                    Show again
+                  </Button>,
+                ),
+              )}
+            </ul>
+          ) : null}
+        </div>
+      )}
+    </nav>
   );
 };
 

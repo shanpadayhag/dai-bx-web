@@ -1,51 +1,59 @@
 'use client';
 
-import { Plus, RotateCw, Settings2, WifiOff } from 'lucide-react';
+import { CalendarClock, WifiOff, RotateCw } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
-import Badge from '@/core/components/atoms/badge';
 import Button from '@/core/components/atoms/button';
-import IconButton from '@/core/components/atoms/icon-button';
-import Input from '@/core/components/atoms/input';
 import EmptyState from '@/core/components/molecules/empty-state';
+import LoadFailed from '@/core/components/molecules/load-failed';
+import LoadingStatus from '@/core/components/molecules/loading-status';
 import PageHeader from '@/core/components/molecules/page-header';
-import SegmentedControl from '@/core/components/molecules/segmented-control';
 import RenameEventsDialog from '@/core/components/organisms/rename-events-dialog';
 import JUMP_HIGHLIGHT_MILLIS from '@/core/jump-highlight';
+import hidePopover, { showPopover } from '@/core/popover';
+import useTasksChanged from '@/core/tasks-changed';
+import useMediaQuery, { COMPUTER_WIDTH_QUERY } from '@/core/use-media-query';
+import { partsInZone } from '@/core/zoned-time';
+import AllDoneState from '@/features/tasks/components/all-done-state';
 import DeleteGroupDialog from '@/features/tasks/components/delete-group-dialog';
-import DeleteTaskDialog from '@/features/tasks/components/delete-task-dialog';
 import EmptyGroupState from '@/features/tasks/components/empty-group-state';
+import GroupActionsMenu from '@/features/tasks/components/group-actions-menu';
 import GroupFormDialog from '@/features/tasks/components/group-form-dialog';
 import ImportGroupDialog from '@/features/tasks/components/import-group-dialog';
 import MoveTaskDialog from '@/features/tasks/components/move-task-dialog';
+import NewTaskField from '@/features/tasks/components/new-task-field';
 import NoGroupsState from '@/features/tasks/components/no-groups-state';
 import TaskActionsMenu from '@/features/tasks/components/task-actions-menu';
+import TaskDetailsPanel from '@/features/tasks/components/task-details-panel';
 import TaskGroupList from '@/features/tasks/components/task-group-list';
-import TaskPlanningDialog from '@/features/tasks/components/task-planning-dialog';
+import TaskGroupSwitcher from '@/features/tasks/components/task-group-switcher';
 import { taskRowId } from '@/features/tasks/components/task-row';
+import { TaskRowsSkeleton } from '@/features/tasks/components/task-row-skeleton';
 import TaskTree from '@/features/tasks/components/task-tree';
+import TasksHeader from '@/features/tasks/components/tasks-header';
+import TasksPageSkeleton, {
+  TASKS_CARD_CLASS_NAME,
+  TASKS_COLUMN_CLASS_NAME,
+  tasksPageClassName,
+} from '@/features/tasks/components/tasks-page-skeleton';
 import { describeGroupAvailability } from '@/features/tasks/entities/group-schedule';
+import { openTaskRecords } from '@/features/tasks/entities/open-task-records';
 import { visibleGroupTasks } from '@/features/tasks/entities/optimistic-group-tasks';
 import { collectSubtreeIds } from '@/features/tasks/entities/task-record-changes';
 import { buildTaskTree } from '@/features/tasks/entities/task-tree';
 import useTasksEvents, {
   DELETE_GROUP_DIALOG_ID,
-  DELETE_TASK_DIALOG_ID,
+  GROUP_ACTIONS_MENU_ID,
   GROUP_SETTINGS_DIALOG_ID,
   IMPORT_GROUP_DIALOG_ID,
   MOVE_TASK_DIALOG_ID,
   NEW_GROUP_DIALOG_ID,
   RENAME_TASK_EVENTS_DIALOG_ID,
   TASK_ACTIONS_MENU_ID,
-  TASK_PLANNING_DIALOG_ID,
 } from '@/features/tasks/events/use-tasks-events';
 import useTimetableRefresh from '@/features/tasks/events/use-timetable-refresh';
 import useTasksStates from '@/features/tasks/states/use-tasks-states';
 import { RUNNING_LIST_ID } from '@/features/tracking/events/use-tracking-events';
 import { useTracking } from '@/features/tracking/states/tracking-context';
-import { partsInZone } from '@/core/zoned-time';
-
-const TASK_VIEW_LABELS = { open: 'Open', all: 'All' } as const;
-const NEW_TASK_INPUT_ID = 'new-task-name';
 
 const TasksPage = () => {
   const states = useTasksStates();
@@ -54,11 +62,13 @@ const TasksPage = () => {
   const { highlightedTaskId } = states;
 
   const { runningSourceIds, lastFinishedItem, handleStartTask, calendarTimeZone } = useTracking();
+  const isComputer = useMediaQuery(COMPUTER_WIDTH_QUERY);
   const { now } = states;
   const todayDate = partsInZone(now, calendarTimeZone).calendarDate;
   const { handleApplyFinishedGroupTasks, handleRefreshTimetables } = events;
 
   useTimetableRefresh(states.taskGroups, now, handleRefreshTimetables);
+  useTasksChanged(handleRefreshTimetables);
 
   useEffect(() => {
     void handleLoadPage();
@@ -86,10 +96,25 @@ const TasksPage = () => {
     if (shownGroupTasks === null) return [];
     const shownRecords =
       states.taskView === 'open'
-        ? shownGroupTasks.tasks.filter((taskRecord) => !taskRecord.isDone)
+        ? openTaskRecords(shownGroupTasks.tasks, states.recentlyTickedIds)
         : shownGroupTasks.tasks;
     return buildTaskTree(shownRecords, states.collapsedTaskIds, runningSourceIds);
-  }, [runningSourceIds, shownGroupTasks, states.collapsedTaskIds, states.taskView]);
+  }, [
+    runningSourceIds,
+    shownGroupTasks,
+    states.collapsedTaskIds,
+    states.recentlyTickedIds,
+    states.taskView,
+  ]);
+  const listedTaskGroups = useMemo(
+    () =>
+      (states.taskGroups ?? []).map((taskGroup) =>
+        taskGroup.id === shownGroupTasks?.group.id
+          ? { ...taskGroup, openTaskCount: shownGroupTasks.openCount }
+          : taskGroup,
+      ),
+    [shownGroupTasks, states.taskGroups],
+  );
 
   const selectedTaskGroup =
     (states.taskGroups ?? []).find((taskGroup) => taskGroup.id === states.selectedTaskGroupId) ??
@@ -98,13 +123,9 @@ const TasksPage = () => {
     selectedTaskGroup === null
       ? null
       : describeGroupAvailability(selectedTaskGroup, now, calendarTimeZone);
-  const deleteTargetRecord =
-    shownGroupTasks?.tasks.find((taskRecord) => taskRecord.id === states.deleteTargetTaskId) ??
+  const actionsTargetGroup =
+    (states.taskGroups ?? []).find((taskGroup) => taskGroup.id === states.actionsTargetGroupId) ??
     null;
-  const deleteTargetSubtaskCount =
-    deleteTargetRecord === null || shownGroupTasks === null
-      ? 0
-      : collectSubtreeIds(shownGroupTasks.tasks, deleteTargetRecord.id).size - 1;
 
   const newGroupDialog = (
     <GroupFormDialog
@@ -129,40 +150,33 @@ const TasksPage = () => {
       onSubmit={(submitEvent) => void events.handleSubmitImport(submitEvent)}
     />
   );
-  const actionsTargetRecord =
-    shownGroupTasks?.tasks.find((taskRecord) => taskRecord.id === states.actionsTargetTaskId) ??
-    null;
-  const actionsTargetSiblingCount =
-    actionsTargetRecord === null || shownGroupTasks === null
-      ? 0
-      : shownGroupTasks.tasks.filter(
-          (taskRecord) => taskRecord.parentId === actionsTargetRecord.parentId,
-        ).length;
-  const movingRecord =
-    shownGroupTasks?.tasks.find((taskRecord) => taskRecord.id === states.movingTaskId) ?? null;
-  const planningRecord =
-    shownGroupTasks?.tasks.find((taskRecord) => taskRecord.id === states.planningTaskId) ?? null;
+  const findRecord = (taskId: string | null) =>
+    shownGroupTasks?.tasks.find((taskRecord) => taskRecord.id === taskId) ?? null;
+  const childRecordsOf = (parentId: string | null) =>
+    (shownGroupTasks?.tasks ?? []).filter((taskRecord) => taskRecord.parentId === parentId);
+  const actionsTargetRecord = findRecord(states.actionsTargetTaskId);
+  const movingRecord = findRecord(states.movingTaskId);
+  const detailsRecord = findRecord(states.detailsTaskId);
+  const isLastInList = (parentId: string | null, position: number) =>
+    position >= childRecordsOf(parentId).length - 1;
 
   if (states.taskGroups === null) {
+    if (states.pageLoadError === null) {
+      return <TasksPageSkeleton isGroupListCollapsed={states.isGroupListCollapsed} />;
+    }
     return (
-      <div className="mx-auto grid max-w-6xl gap-6">
-        {states.pageLoadError === null ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading your tasks…
-          </p>
-        ) : (
-          <EmptyState
-            icon={<WifiOff />}
-            title={states.pageLoadError.title}
-            description={states.pageLoadError.description}
-            action={
-              <Button variant="secondary" onClick={() => void handleLoadPage()}>
-                <RotateCw />
-                Try again
-              </Button>
-            }
-          />
-        )}
+      <div role="alert" className="mx-auto grid max-w-6xl gap-6">
+        <EmptyState
+          icon={<WifiOff />}
+          title={states.pageLoadError.title}
+          description={states.pageLoadError.description}
+          action={
+            <Button variant="secondary" onClick={() => void handleLoadPage()}>
+              <RotateCw />
+              Try again
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -181,148 +195,163 @@ const TasksPage = () => {
     );
   }
 
-  const shownGroup = shownGroupTasks?.group ?? selectedTaskGroup;
-  const shownGroupName = shownGroup?.name ?? 'Tasks';
+  const isListBeside = isComputer && !states.isGroupListCollapsed;
+  const shownGroupName = selectedTaskGroup?.name ?? 'Tasks';
+  const isGroupLoading = shownGroupTasks === null && states.groupLoadError === null;
+  const groupListProps = {
+    taskGroups: listedTaskGroups,
+    selectedTaskGroupId: states.selectedTaskGroupId,
+    newGroupDialogId: NEW_GROUP_DIALOG_ID,
+    importGroupDialogId: IMPORT_GROUP_DIALOG_ID,
+    actionsMenuId: GROUP_ACTIONS_MENU_ID,
+    now,
+    timeZone: calendarTimeZone,
+    isNotDueOpen: states.isNotDueOpen,
+    isCollapsed: states.isGroupListCollapsed,
+    isCollapsible: isComputer,
+    onSetCollapsed: events.handleSetGroupListCollapsed,
+    onSetNotDueOpen: events.handleSetNotDueOpen,
+    onSelectTaskGroup: events.handleSelectTaskGroup,
+    onOpenGroupActions: events.handleOpenGroupActions,
+    onShowGroup: events.handleShowGroup,
+  };
 
   return (
-    <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-8">
-      <TaskGroupList
-        taskGroups={states.taskGroups}
-        selectedTaskGroupId={states.selectedTaskGroupId}
-        newGroupDialogId={NEW_GROUP_DIALOG_ID}
-        groupView={states.groupView}
-        now={now}
-        timeZone={calendarTimeZone}
-        onSelectTaskGroup={events.handleSelectTaskGroup}
-        onChooseGroupView={events.handleChooseGroupView}
-      />
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-6">
-        <PageHeader
-          title={shownGroupName}
-          titleAddon={
-            <span className="flex items-center gap-1">
-              {selectedTaskGroup !== null && !selectedTaskGroup.timetable.dueNow ? (
-                <Badge tone="warning" className="mr-1">
-                  Not due now
-                  {selectedGroupAvailability === null ? null : (
-                    <span className="font-normal opacity-80">· {selectedGroupAvailability}</span>
-                  )}
-                </Badge>
-              ) : null}
-              <IconButton label="Group settings" popoverTarget={GROUP_SETTINGS_DIALOG_ID}>
-                <Settings2 />
-              </IconButton>
-            </span>
+    <div className={tasksPageClassName(isListBeside)}>
+      {isListBeside ? <TaskGroupList {...groupListProps} /> : null}
+      <div className={TASKS_COLUMN_CLASS_NAME}>
+        <TasksHeader
+          title={
+            isListBeside ? (
+              <span className="block truncate">{shownGroupName}</span>
+            ) : (
+              <TaskGroupSwitcher title={shownGroupName} {...groupListProps} />
+            )
           }
-          description={
-            shownGroupTasks === null
-              ? undefined
-              : `${shownGroupTasks.openCount} open · ${shownGroupTasks.doneCount} done`
-          }
-          actions={
-            <>
-              <SegmentedControl
-                label="Which tasks to show"
-                options={[TASK_VIEW_LABELS.open, TASK_VIEW_LABELS.all]}
-                selectedOption={TASK_VIEW_LABELS[states.taskView]}
-                onSelectOption={(chosenLabel) =>
-                  events.handleChooseTaskView(
-                    chosenLabel === TASK_VIEW_LABELS.open ? 'open' : 'all',
-                  )
-                }
-              />
-              <Button onClick={() => document.getElementById(NEW_TASK_INPUT_ID)?.focus()}>
-                <Plus />
-                New task
-              </Button>
-            </>
-          }
+          taskGroup={selectedTaskGroup}
+          groupTasks={shownGroupTasks}
+          isLoading={isGroupLoading}
+          availabilityNote={selectedGroupAvailability}
+          actionsMenuId={GROUP_ACTIONS_MENU_ID}
+          taskView={states.taskView}
+          onChooseTaskView={events.handleChooseTaskView}
+          onOpenGroupActions={events.handleOpenGroupActions}
+          onShowGroup={events.handleShowGroup}
         />
-        <section className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-2xl border border-border bg-background p-2 shadow-soft sm:p-3">
-          <form
-            className="flex items-center gap-2 border-b border-border px-3 pb-2"
-            onSubmit={(submitEvent) => {
-              submitEvent.preventDefault();
-              const newTaskForm = submitEvent.currentTarget;
-              const enteredName = new FormData(newTaskForm).get('taskName');
-              if (typeof enteredName === 'string' && events.handleAddTask(enteredName, null)) {
-                newTaskForm.reset();
-              }
-            }}
-          >
-            <Plus className="size-4 text-primary" />
-            <Input
-              id={NEW_TASK_INPUT_ID}
-              name="taskName"
-              maxLength={500}
-              placeholder={`Add a task to ${shownGroupName}`}
-              aria-label={`Add a task to ${shownGroupName}`}
-              className="h-9 border-0 px-0 shadow-none focus-visible:ring-0"
+        {selectedTaskGroup === null ? (
+          <EmptyState
+            icon={<CalendarClock />}
+            title="Nothing due now"
+            description="A group shows up here when it’s due. You can open any other one from the list."
+          />
+        ) : (
+          <section aria-label="Tasks in this group" className={TASKS_CARD_CLASS_NAME}>
+            <NewTaskField
+              groupName={shownGroupName}
+              onAddTask={(enteredName) => events.handleAddTask(enteredName, null)}
             />
-          </form>
-          {shownGroupTasks === null ? (
-            <p role="status" className="px-3 py-6 text-sm text-muted-foreground">
-              Loading tasks…
-            </p>
-          ) : shownGroupTasks.tasks.length === 0 && selectedTaskGroup !== null ? (
-            <EmptyGroupState taskGroup={selectedTaskGroup} />
-          ) : (
-            <TaskTree
-              tasks={taskTree}
-              editingTaskId={states.editingTaskId}
-              addingSubtaskToId={states.addingSubtaskToId}
-              onSaveTaskEdit={(taskId, enteredName, estimateText) =>
-                events.handleSaveTaskEdit(
-                  taskId,
-                  enteredName,
-                  estimateText,
-                  runningSourceIds.has(taskId),
-                )
-              }
-              onAddSubtask={(enteredName, parentTaskId) => {
-                events.handleAddTask(enteredName, parentTaskId);
-              }}
-              onCancelTaskEditor={events.handleCancelTaskEditor}
-              onToggleTaskDone={events.handleToggleTaskDone}
-              onToggleTaskExpanded={events.handleToggleTaskExpanded}
-              onStartAddingSubtask={events.handleStartAddingSubtask}
-              onStartEditingTask={events.handleStartEditingTask}
-              onRequestDeleteTask={events.handleRequestDeleteTask}
-              onOpenTaskActions={events.handleOpenTaskActions}
-              onDropTask={events.handleDropTask}
-              onStartTask={handleStartTask}
-              runningListId={RUNNING_LIST_ID}
-              highlightedTaskId={states.highlightedTaskId}
-            />
-          )}
-        </section>
+            {states.groupLoadError !== null ? (
+              <LoadFailed
+                loadError={states.groupLoadError}
+                className="px-3 py-4"
+                onRetry={events.handleRetryGroup}
+              />
+            ) : shownGroupTasks === null ? (
+              <LoadingStatus label="Loading tasks">
+                <TaskRowsSkeleton />
+              </LoadingStatus>
+            ) : shownGroupTasks.tasks.length === 0 ? (
+              <EmptyGroupState taskGroup={selectedTaskGroup} />
+            ) : taskTree.length === 0 ? (
+              <AllDoneState
+                doneCount={shownGroupTasks.doneCount}
+                onShowDoneTasks={() => events.handleChooseTaskView('all')}
+              />
+            ) : (
+              <TaskTree
+                tasks={taskTree}
+                addingSubtaskToId={states.addingSubtaskToId}
+                todayDate={todayDate}
+                runningListId={RUNNING_LIST_ID}
+                actionsMenuId={TASK_ACTIONS_MENU_ID}
+                highlightedTaskId={states.highlightedTaskId}
+                detailsTaskId={detailsRecord?.id ?? null}
+                onAddSubtask={(enteredName, parentTaskId) => {
+                  events.handleAddTask(enteredName, parentTaskId);
+                }}
+                onCancelTaskEditor={events.handleCancelTaskEditor}
+                onToggleTaskDone={events.handleToggleTaskDone}
+                onToggleTaskExpanded={events.handleToggleTaskExpanded}
+                onStartAddingSubtask={events.handleStartAddingSubtask}
+                onOpenTaskDetails={events.handleOpenTaskDetails}
+                onOpenTaskActions={events.handleOpenTaskActions}
+                onDropTask={events.handleDropTask}
+                onStartTask={handleStartTask}
+              />
+            )}
+          </section>
+        )}
       </div>
+      {detailsRecord === null ? null : (
+        <TaskDetailsPanel
+          task={detailsRecord}
+          isRunning={runningSourceIds.has(detailsRecord.id)}
+          isFirstInList={detailsRecord.position === 0}
+          isLastInList={isLastInList(detailsRecord.parentId, detailsRecord.position)}
+          subtaskCount={childRecordsOf(detailsRecord.id).length}
+          doneSubtaskCount={
+            childRecordsOf(detailsRecord.id).filter((taskRecord) => taskRecord.isDone).length
+          }
+          saveError={states.detailsError}
+          onClose={events.handleCloseTaskDetails}
+          onSaveName={(taskId, enteredName) =>
+            events.handleSaveTaskName(taskId, enteredName, runningSourceIds.has(taskId))
+          }
+          onSaveEstimate={events.handleSaveTaskEstimate}
+          onSavePlanning={events.handleSaveTaskPlanning}
+          onSavePlanBetween={events.handleSavePlanBetween}
+          onToggleDone={events.handleToggleTaskDone}
+          onStart={handleStartTask}
+          onAddSubtask={events.handleStartAddingSubtask}
+          onMoveBy={events.handleMoveTaskBy}
+          onMoveTo={events.handleOpenMoveDialog}
+          onDelete={events.handleDeleteTask}
+        />
+      )}
       <RenameEventsDialog
         id={RENAME_TASK_EVENTS_DIALOG_ID}
         renameRequest={states.pendingTaskRename?.renameRequest ?? null}
         onAnswer={events.handleAnswerTaskRename}
       />
-      <DeleteTaskDialog
-        dialogId={DELETE_TASK_DIALOG_ID}
-        taskName={deleteTargetRecord?.name ?? null}
-        subtaskCount={deleteTargetSubtaskCount}
-        onConfirm={events.handleConfirmDeleteTask}
+      <GroupActionsMenu
+        menuId={GROUP_ACTIONS_MENU_ID}
+        isHidden={actionsTargetGroup?.hidden ?? false}
+        onOpenSettings={() => {
+          hidePopover(GROUP_ACTIONS_MENU_ID);
+          showPopover(GROUP_SETTINGS_DIALOG_ID);
+        }}
+        onHide={() => {
+          hidePopover(GROUP_ACTIONS_MENU_ID);
+          if (actionsTargetGroup !== null) events.handleHideGroup(actionsTargetGroup.id);
+        }}
+        onShow={() => {
+          hidePopover(GROUP_ACTIONS_MENU_ID);
+          if (actionsTargetGroup !== null) events.handleShowGroup(actionsTargetGroup.id);
+        }}
+        onDelete={() => {
+          hidePopover(GROUP_ACTIONS_MENU_ID);
+          showPopover(DELETE_GROUP_DIALOG_ID);
+        }}
       />
       <TaskActionsMenu
         menuId={TASK_ACTIONS_MENU_ID}
         isFirstInList={actionsTargetRecord === null || actionsTargetRecord.position === 0}
         isLastInList={
           actionsTargetRecord === null ||
-          actionsTargetRecord.position >= actionsTargetSiblingCount - 1
+          isLastInList(actionsTargetRecord.parentId, actionsTargetRecord.position)
         }
-        isTopLevel={actionsTargetRecord?.parentId === null}
-        onAddSubtask={() => {
-          if (actionsTargetRecord !== null) {
-            events.handleStartAddingSubtask(actionsTargetRecord.id);
-          }
-        }}
-        onRename={() => {
-          if (actionsTargetRecord !== null) events.handleStartEditingTask(actionsTargetRecord.id);
+        onOpenDetails={() => {
+          if (actionsTargetRecord !== null) events.handleOpenTaskDetails(actionsTargetRecord.id);
         }}
         onMoveUp={() => {
           if (actionsTargetRecord !== null) events.handleMoveTaskBy(actionsTargetRecord.id, -1);
@@ -333,19 +362,9 @@ const TasksPage = () => {
         onMoveTo={() => {
           if (actionsTargetRecord !== null) events.handleOpenMoveDialog(actionsTargetRecord.id);
         }}
-        onPlan={() => {
-          if (actionsTargetRecord !== null) events.handleOpenPlanningDialog(actionsTargetRecord.id);
-        }}
         onDelete={() => {
-          if (actionsTargetRecord !== null) events.handleRequestDeleteTask(actionsTargetRecord.id);
+          if (actionsTargetRecord !== null) events.handleDeleteTask(actionsTargetRecord.id);
         }}
-      />
-      <TaskPlanningDialog
-        dialogId={TASK_PLANNING_DIALOG_ID}
-        taskName={planningRecord?.name ?? 'this task'}
-        taskId={planningRecord?.id ?? null}
-        taskPlanning={planningRecord}
-        onSubmit={events.handleSubmitTaskPlanning}
       />
       <MoveTaskDialog
         dialogId={MOVE_TASK_DIALOG_ID}
@@ -355,23 +374,26 @@ const TasksPage = () => {
             ? 0
             : collectSubtreeIds(shownGroupTasks.tasks, movingRecord.id).size - 1
         }
-        taskGroups={states.taskGroups}
+        taskGroups={states.taskGroups.filter(
+          (taskGroup) => !taskGroup.hidden || taskGroup.id === states.selectedTaskGroupId,
+        )}
         chosenTaskGroupId={states.moveDialogGroupId}
         moveTargets={states.moveDialogTargets}
+        targetsLoadError={states.moveTargetsLoadError}
         onChooseTaskGroup={(taskGroupId) => void events.handleChooseMoveGroup(taskGroupId)}
         onSubmit={events.handleSubmitMove}
       />
       {newGroupDialog}
       {importGroupDialog}
       <GroupFormDialog
-        key={`${selectedTaskGroup?.id ?? 'none'}-${selectedTaskGroup?.name ?? ''}`}
+        key={`${actionsTargetGroup?.id ?? 'none'}-${actionsTargetGroup?.name ?? ''}`}
         dialogId={GROUP_SETTINGS_DIALOG_ID}
         title="Group settings"
         description="Rename it, and choose when it shows and unchecks."
         submitLabel="Save"
-        initialName={selectedTaskGroup?.name ?? ''}
-        initialShows={selectedTaskGroup?.shows ?? null}
-        initialUnchecks={selectedTaskGroup?.unchecks ?? null}
+        initialName={actionsTargetGroup?.name ?? ''}
+        initialShows={actionsTargetGroup?.shows ?? null}
+        initialUnchecks={actionsTargetGroup?.unchecks ?? null}
         firstDate={todayDate}
         isSubmitting={states.submittingDialogId === GROUP_SETTINGS_DIALOG_ID}
         deleteDialogId={DELETE_GROUP_DIALOG_ID}
@@ -379,7 +401,7 @@ const TasksPage = () => {
       />
       <DeleteGroupDialog
         dialogId={DELETE_GROUP_DIALOG_ID}
-        taskGroup={selectedTaskGroup}
+        taskGroup={actionsTargetGroup}
         isSubmitting={states.submittingDialogId === DELETE_GROUP_DIALOG_ID}
         onConfirm={() => void events.handleConfirmDeleteGroup()}
       />

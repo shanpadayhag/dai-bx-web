@@ -19,6 +19,10 @@ const backendTaskGroupSource = {
     apiClient.post<TaskGroup>('/task-groups', taskGroupDraft),
   update: (taskGroupId: TaskGroup['id'], taskGroupDraft: TaskGroupDraft) =>
     apiClient.patch<TaskGroup>(`/task-groups/${taskGroupId}`, taskGroupDraft),
+  hide: (taskGroupId: TaskGroup['id']) =>
+    apiClient.post<TaskGroup>(`/task-groups/${taskGroupId}/hide`),
+  show: (taskGroupId: TaskGroup['id']) =>
+    apiClient.post<TaskGroup>(`/task-groups/${taskGroupId}/show`),
   delete: (taskGroupId: TaskGroup['id']) =>
     apiClient.delete<DeletedAnswer>(`/task-groups/${taskGroupId}`),
   importFile: (importFile: unknown) =>

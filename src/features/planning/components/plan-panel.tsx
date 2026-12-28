@@ -4,7 +4,7 @@ import Button from '@/core/components/atoms/button';
 import IconButton from '@/core/components/atoms/icon-button';
 import joinClassNames from '@/core/class-names';
 import { formatInZone } from '@/core/zoned-time';
-import { formatClock } from '@/features/calendar/entities/event-time';
+import { formatClockRangeInZone } from '@/core/time-zone';
 import { UNPLACED_REASON_LABELS, type Plan } from '@/features/planning/entities/plan';
 
 type PlanPanelProps = {
@@ -78,8 +78,7 @@ const PlanPanel = ({
                     {formatInZone(proposedBlock.startsAt, timeZone, {
                       weekday: 'short',
                     })}{' '}
-                    {formatClock(proposedBlock.startsAt, timeZone)}–
-                    {formatClock(proposedBlock.endsAt, timeZone)}
+                    {formatClockRangeInZone(proposedBlock.startsAt, proposedBlock.endsAt, timeZone)}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="truncate">{proposedBlock.groupName}</span>

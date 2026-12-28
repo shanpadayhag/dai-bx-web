@@ -12,8 +12,8 @@ const EmptyGroupState = ({ taskGroup }: EmptyGroupStateProps) => (
     </span>
     <p className="text-sm font-medium text-foreground">{taskGroup.name} has no tasks yet</p>
     <p className="max-w-[34ch] text-[13px] text-muted-foreground">
-      Type the first one in the field above and press Enter. Subtasks come from each task’s +
-      button.
+      Type the first one in the field above and press Enter. Press a task’s name to add subtasks to
+      it.
     </p>
   </div>
 );
