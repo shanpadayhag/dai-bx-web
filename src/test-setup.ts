@@ -6,7 +6,7 @@ afterEach(() => cleanup());
 
 HTMLElement.prototype.setPointerCapture ??= () => undefined;
 
-window.matchMedia ??= vi.fn((mediaQuery: string) => ({
+window.matchMedia = vi.fn((mediaQuery: string) => ({
   matches: false,
   media: mediaQuery,
   onchange: null,
