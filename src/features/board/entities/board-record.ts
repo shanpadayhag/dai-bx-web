@@ -1,9 +1,11 @@
 import type Board from '@/features/board/entities/board';
 import type { NextMoveRecord } from '@/features/board/entities/card-schedule-record';
 import type CardPropertyValue from '@/features/board/entities/card-property-value';
+import type ListAutomations from '@/features/board/entities/list-automations';
+import type MoveEffects from '@/features/board/entities/move-effects';
 import type BoardPropertyKind from '@/features/board/enums/board-property-kind';
 
-export type BoardListRecord = {
+export type BoardListRecord = ListAutomations & {
   id: string;
   name: string;
   position: number;
@@ -44,5 +46,7 @@ type BoardRecord = {
   cards: BoardCardRecord[];
   properties: BoardPropertyRecord[];
 };
+
+export type MovedCardRecord = BoardRecord & { moveEffects: MoveEffects | null };
 
 export default BoardRecord;

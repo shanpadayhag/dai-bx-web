@@ -304,11 +304,11 @@ const BoardPage = () => {
                 onDropCard={events.handleDropCard}
                 onDropList={events.handleDropList}
                 onRenameList={events.handleStartRenameList}
+                onOpenColumnSettings={events.handleOpenColumnSettings}
                 onMoveListBy={events.handleMoveListBy}
                 onDeleteList={events.handleStartDeleteList}
                 onCopyListForPlanning={(listId) => void events.handleCopyListForPlanning(listId)}
                 calendarTimeZone={calendarTimeZone}
-                archiveAfter={boardList.archiveAfter}
               />
             ))}
             <button
@@ -369,6 +369,7 @@ const BoardPage = () => {
           <BoardColumnsSettings
             headingId={`${BOARD_SETTINGS_DIALOG_ID}-columns`}
             lists={lists}
+            onChangeAutomations={events.handleChangeListAutomations}
             onSaveArchiveAfter={events.handleSaveArchiveAfter}
           />
         }

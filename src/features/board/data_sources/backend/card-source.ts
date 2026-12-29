@@ -4,12 +4,14 @@ import type {
   BoardCardRecord,
   BoardListRecord,
   BoardPropertyRecord,
+  MovedCardRecord,
 } from '@/features/board/entities/board-record';
 import type Board from '@/features/board/entities/board';
 import type { ArchivedCardsRecord } from '@/features/board/entities/card-archive';
 import type CardDetailRecord from '@/features/board/entities/card-detail-record';
 import type { CardHistoryRecord } from '@/features/board/entities/card-move';
 import type CardTriggers from '@/features/board/entities/card-triggers';
+import type MoveEffects from '@/features/board/entities/move-effects';
 
 export type CardChanges = {
   title?: string;
@@ -41,7 +43,9 @@ const backendCardSource = {
   update: (cardId: BoardCardRecord['id'], cardChanges: CardChanges) =>
     apiClient.patch<BoardRecord>(`/cards/${cardId}`, cardChanges),
   move: (cardId: BoardCardRecord['id'], cardMoveTarget: CardMoveTarget) =>
-    apiClient.post<BoardRecord>(`/cards/${cardId}/move`, cardMoveTarget),
+    apiClient.post<MovedCardRecord>(`/cards/${cardId}/move`, cardMoveTarget),
+  undoMove: (cardId: BoardCardRecord['id'], moveId: MoveEffects['moveId']) =>
+    apiClient.post<BoardRecord>(`/cards/${cardId}/moves/${moveId}/undo`),
   delete: (cardId: BoardCardRecord['id']) => apiClient.delete<BoardRecord>(`/cards/${cardId}`),
   setValue: (
     cardId: BoardCardRecord['id'],

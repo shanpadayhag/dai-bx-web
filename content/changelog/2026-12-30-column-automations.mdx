@@ -1,0 +1,27 @@
+export const metadata = {
+  title: 'Column automations',
+  version: 'v3.12.0',
+  date: '2026-12-30',
+  summary: 'Columns that start the clock, stop it and mark tasks done when you move a card, with Undo on every move that does.',
+};
+
+Moving a card can now do the bookkeeping for you. Drag it to **In Progress** and the clock starts. Drag it to **Done** and the clock stops and its tasks are ticked.
+
+## Set it up
+
+- Open a column’s menu and choose **Column settings**, or go to **Board settings**.
+- **When a card enters:** do nothing, start the clock, or mark its tasks done.
+- **When a card leaves:** stop the clock, on or off.
+- Everything is off until you turn it on. A column that does something says so under its name.
+
+## When you move a card
+
+- A message says what happened, like **Clock stopped · 1 task done**, with **Undo** for 10 seconds.
+- **Undo** puts the card back, lets the clock run on from when it first started, and unticks only the tasks that move ticked.
+- Only moving a card by hand starts a clock or ticks tasks. A schedule can stop a clock, but never start one while you’re away.
+- If the card or one of its tasks is already running, no second clock starts.
+
+## Seeing what happened
+
+- The card’s **History** says what each move did, and **Activity** shows the moves you undid.
+- Messages now show above an open card or panel, so **Undo** is always within reach.

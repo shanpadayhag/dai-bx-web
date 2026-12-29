@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono, Instrument_Serif } from 'next/font/google';
 import Script from 'next/script';
 import type { ReactNode } from 'react';
-import { Toaster } from 'sonner';
+import MessageToaster from '@/core/components/organisms/message-toaster';
 import { APPEARANCE_BOOT_SCRIPT } from '@/core/appearance';
 import { IOS_INPUT_ZOOM_SCRIPT } from '@/core/ios-input-zoom';
 import '@/core/styles/globals.css';
@@ -45,7 +45,7 @@ const RootLayout = ({ children }: { children: ReactNode }) => (
     </head>
     <body className="min-h-dvh">
       {children}
-      <Toaster theme="system" position="bottom-right" closeButton />
+      <MessageToaster />
     </body>
   </html>
 );

@@ -22,6 +22,7 @@ type TodayEventsInputs = {
   calendarTimeZone: string;
   trackingRevision: number;
   hasRunningItems: boolean;
+  handleReloadTracking: () => void;
 };
 
 const waitUntil = (moment: Date): number =>
@@ -29,7 +30,7 @@ const waitUntil = (moment: Date): number =>
 
 const useTodayEvents = (
   states: ReturnType<typeof useTodayStates>,
-  { calendarTimeZone, trackingRevision, hasRunningItems }: TodayEventsInputs,
+  { calendarTimeZone, trackingRevision, hasRunningItems, handleReloadTracking }: TodayEventsInputs,
 ) => {
   const {
     upNext,
@@ -110,12 +111,13 @@ const useTodayEvents = (
       );
       try {
         await setTaskDone({ taskId, isDone: true });
+        if (hasRunningItems) handleReloadTracking();
       } catch (tickError) {
         reportAppError(tickError);
       }
       await handleLoadDay();
     },
-    [handleLoadDay, setUpNext],
+    [handleLoadDay, handleReloadTracking, hasRunningItems, setUpNext],
   );
 
   useEffect(() => {

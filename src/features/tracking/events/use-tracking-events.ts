@@ -79,6 +79,11 @@ const useTrackingEvents = (states: ReturnType<typeof useTrackingStates>) => {
     }
   }, [setNow, setRunningItems, setTimeTrackingSettings, setTrackingLoadError]);
 
+  const handleTrackingChanged = useCallback(() => {
+    void handleLoadTracking();
+    setTrackingRevision((currentRevision) => currentRevision + 1);
+  }, [handleLoadTracking, setTrackingRevision]);
+
   const handleTick = useCallback(() => setNow(new Date()), [setNow]);
 
   const startSource = useCallback(
@@ -214,6 +219,7 @@ const useTrackingEvents = (states: ReturnType<typeof useTrackingStates>) => {
         setTrackingRevision((currentRevision) => currentRevision + 1);
         hidePopover(FINISH_DIALOG_ID);
         setFinishingItemId(null);
+        if (runningItems !== null && runningItems.length > 1) void handleLoadTracking();
       } catch (finishError) {
         reportAppError(finishError);
       } finally {
@@ -222,6 +228,7 @@ const useTrackingEvents = (states: ReturnType<typeof useTrackingStates>) => {
     },
     [
       finishingItemId,
+      handleLoadTracking,
       runningItems,
       setFinishingItemId,
       setIsFinishing,
@@ -234,6 +241,7 @@ const useTrackingEvents = (states: ReturnType<typeof useTrackingStates>) => {
   return {
     dueItems,
     handleLoadTracking,
+    handleTrackingChanged,
     handleTick,
     handleStartTask,
     handleStartCard,

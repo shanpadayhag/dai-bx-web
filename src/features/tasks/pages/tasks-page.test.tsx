@@ -134,6 +134,63 @@ test('ticking a parent shows the cascade the server answers with', async () => {
   expect(screen.getByText('1 open · 2 done')).toBeInTheDocument();
 });
 
+test('ticking a task reloads what runs, because its card may have stopped a clock', async () => {
+  const runningCard: RunningItemRecord = {
+    id: 'event-card',
+    kind: 'tracked',
+    title: 'Ship the backend',
+    categoryId: null,
+    startsAt: new Date().toISOString(),
+    endsAt: null,
+    finishedAt: null,
+    lastAnsweredAt: null,
+    timeZone: null,
+    series: null,
+    task: null,
+    isScheduleBlock: false,
+    source: { kind: 'card', id: 'card-ship', boardId: 'board-personal' },
+    estimateMinutes: null,
+    sourceName: 'Personal',
+  };
+  let runningRecords = [runningCard];
+  backendServer.use(
+    http.get('/backend/tracking/running', () => HttpResponse.json(runningRecords)),
+    http.get('/backend/account/time-tracking', () =>
+      HttpResponse.json({
+        checkInsEnabled: true,
+        checkInIntervalMinutes: 30,
+        firstCheckInMinutes: 30,
+        workingHoursStart: '16:00',
+        workingHoursEnd: '02:00',
+        trackedCategoryId: null,
+        calendarTimeZone: null,
+      }),
+    ),
+    http.post('/backend/tasks/task-review/complete', () => {
+      runningRecords = [];
+      return answerWith(todayTasks);
+    }),
+  );
+  const user = userEvent.setup();
+  renderWithToaster(
+    <TrackingProvider>
+      <TrackingPill />
+      <TasksPage />
+    </TrackingProvider>,
+  );
+  expect(await screen.findByRole('button', { name: 'Finish Ship the backend' })).toBeVisible();
+
+  await user.click(
+    await screen.findByRole('checkbox', { name: 'Mark Review the check-in flow as done' }),
+  );
+
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('button', { name: 'Finish Ship the backend' }),
+    ).not.toBeInTheDocument(),
+  );
+});
+
 test('a failed write rolls back and says why', async () => {
   backendServer.use(
     http.post('/backend/tasks/task-review/complete', () =>

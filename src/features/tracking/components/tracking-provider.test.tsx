@@ -164,6 +164,28 @@ test('No opens the finish dialog at the last check-in, and finishing marks it do
   expect(screen.queryByRole('region', { name: 'Check-in' })).not.toBeInTheDocument();
 });
 
+test('finishing one item reloads the others, because its card may have stopped them', async () => {
+  const user = await renderTracking();
+  backendServer.use(
+    http.post('/backend/tracking/:eventId/finish', () => {
+      const finishedRecord = runningRecords[0];
+      runningRecords = [];
+      return HttpResponse.json({ event: { ...finishedRecord, endsAt: at(18, 0) } });
+    }),
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Finish Write the changelog' }));
+  await user.click(
+    within(finishDialog('Write the changelog')).getByRole('button', { name: 'Finish task' }),
+  );
+
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('button', { name: 'Finish Plan the release' }),
+    ).not.toBeInTheDocument(),
+  );
+});
+
 test('unticking Mark it done turns the button into Stop', async () => {
   const user = await renderTracking();
 

@@ -37,6 +37,8 @@ export const arrangeBoard = (boardRecord: BoardRecord): BoardContents => {
       id: listRecord.id,
       name: listRecord.name,
       archiveAfter: listRecord.archiveAfter,
+      onEnter: listRecord.onEnter,
+      stopsClockOnLeave: listRecord.stopsClockOnLeave,
       cards: (cardsByListId.get(listRecord.id) ?? []).sort(byPosition).map(toBoardCard),
     })),
     properties: [...boardRecord.properties].sort(byPosition).map((propertyRecord) => ({

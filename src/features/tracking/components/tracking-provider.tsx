@@ -28,6 +28,7 @@ const TrackingProvider = ({ children }: TrackingProviderProps) => {
   const events = useTrackingEvents(states);
   const {
     handleLoadTracking,
+    handleTrackingChanged,
     handleTick,
     handleStartTask,
     handleStartCard,
@@ -79,6 +80,7 @@ const TrackingProvider = ({ children }: TrackingProviderProps) => {
       timeTrackingSettings,
       trackingNow: now,
       handleReloadTracking,
+      handleTrackingChanged,
       handleStartTask,
       handleStartCard,
       handleOpenFinish,
@@ -93,6 +95,7 @@ const TrackingProvider = ({ children }: TrackingProviderProps) => {
       handleReloadTracking,
       handleStartCard,
       handleStartTask,
+      handleTrackingChanged,
       lastFinishedItem,
       runningItems,
       trackingLoadError,
