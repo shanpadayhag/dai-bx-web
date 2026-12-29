@@ -35,6 +35,7 @@ const cardMoveReasonLabels: Record<string, string> = {
   archived_idle: 'archived (idle)',
   archived_by_hand: 'archived',
   restored: 'restored',
+  undone: 'undid the move',
 };
 
 const scheduleRunLabels: Record<string, string> = {

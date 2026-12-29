@@ -4,12 +4,13 @@ import backendBoardListSource from '@/features/board/data_sources/backend/board-
 import type BoardRecord from '@/features/board/entities/board-record';
 import type ListExport from '@/features/board/entities/list-export';
 import startBackendServer from '@/test-support/backend-server';
+import { NO_LIST_AUTOMATIONS } from '@/features/board/entities/list-automations';
 
 const backendServer = startBackendServer();
 
 const boardRecord: BoardRecord = {
   board: { id: 'b1', name: 'Personal' },
-  lists: [{ id: 'l1', name: 'Backlog', position: 0, archiveAfter: null }],
+  lists: [{ id: 'l1', name: 'Backlog', position: 0, archiveAfter: null, ...NO_LIST_AUTOMATIONS }],
   cards: [],
   properties: [],
 };
@@ -35,6 +36,7 @@ test('sends each list write to its route with its body', async () => {
   await backendBoardListSource.rename('l1', 'Ideas');
   await backendBoardListSource.setArchiveAfter('l1', '1w');
   await backendBoardListSource.setArchiveAfter('l1', null);
+  await backendBoardListSource.setAutomations('l1', { onEnter: 'startClock' });
   await backendBoardListSource.move('l1', 2);
   await expect(backendBoardListSource.delete('l1')).resolves.toEqual(boardRecord);
 
@@ -43,6 +45,7 @@ test('sends each list write to its route with its body', async () => {
     { method: 'PATCH', path: '/backend/lists/l1', body: { name: 'Ideas' } },
     { method: 'PATCH', path: '/backend/lists/l1', body: { archiveAfter: '1w' } },
     { method: 'PATCH', path: '/backend/lists/l1', body: { archiveAfter: null } },
+    { method: 'PATCH', path: '/backend/lists/l1', body: { onEnter: 'startClock' } },
     { method: 'POST', path: '/backend/lists/l1/move', body: { position: 2 } },
     { method: 'DELETE', path: '/backend/lists/l1', body: {} },
   ]);

@@ -97,6 +97,9 @@ describe('describeActivity', () => {
     expect(moveDetail({ fromListName: null, toListName: 'To Do', reason: 'restored' })).toBe(
       'To Do · restored',
     );
+    expect(moveDetail({ fromListName: 'Done', toListName: 'Doing', reason: 'undone' })).toBe(
+      'Done → Doing · undid the move',
+    );
   });
 
   test('describes schedule runs that moved and ones that did not', () => {

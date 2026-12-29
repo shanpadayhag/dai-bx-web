@@ -7,6 +7,7 @@ import hidePopover, { showPopover } from '@/core/popover';
 import { trackedEventCountOf, type RenameEventsAnswer } from '@/core/rename-events';
 import reportAppError from '@/core/report-app-error';
 import toAppError from '@/core/to-app-error';
+import { announceTasksChanged } from '@/core/tasks-changed';
 import reportMissingItem from '@/core/report-missing-item';
 import archiveCard from '@/features/board/actions/archive-card';
 import clearCardValue from '@/features/board/actions/clear-card-value';
@@ -50,12 +51,15 @@ import saveCardSchedule, { readScheduleForm } from '@/features/board/actions/sav
 import setCardSchedulePaused from '@/features/board/actions/set-card-schedule-paused';
 import setCardValue, { readCardValueInput } from '@/features/board/actions/set-card-value';
 import setListArchiveAfter from '@/features/board/actions/set-list-archive-after';
+import setListAutomations from '@/features/board/actions/set-list-automations';
+import undoCardMove from '@/features/board/actions/undo-card-move';
 import updateCardDue from '@/features/board/actions/update-card-due';
 import updateCardNotes from '@/features/board/actions/update-card-notes';
 import updatePropertyOption from '@/features/board/actions/update-property-option';
 import localStorageBoardViewSource from '@/features/board/data_sources/local_storage/board-view-source';
 import type Board from '@/features/board/entities/board';
 import type BoardRecord from '@/features/board/entities/board-record';
+import type { BoardCardRecord } from '@/features/board/entities/board-record';
 import type { LocalBoardChange } from '@/features/board/entities/board-record-changes';
 import type CardPropertyValue from '@/features/board/entities/card-property-value';
 import type CardSchedule from '@/features/board/entities/card-schedule';
@@ -69,9 +73,15 @@ import {
   startOptimisticBoard,
   visibleBoard,
 } from '@/features/board/entities/optimistic-board';
-import type { ArchiveAfterSaving } from '@/features/board/components/board-columns-settings';
+import {
+  columnEntryFieldId,
+  type ArchiveAfterSaving,
+} from '@/features/board/components/board-columns-settings';
+import type ListAutomations from '@/features/board/entities/list-automations';
+import { describeMoveEffects } from '@/features/board/entities/move-effects';
 import type useBoardStates from '@/features/board/states/use-board-states';
 import findCategories from '@/features/categories/actions/find-categories';
+import { useTracking } from '@/features/tracking/states/tracking-context';
 
 export const BOARD_SWITCHER_MENU_ID = 'board-switcher-menu';
 export const NEW_BOARD_DIALOG_ID = 'new-board-dialog';
@@ -93,6 +103,7 @@ export const SCHEDULE_FORM_DIALOG_ID = 'card-schedule-form-dialog';
 export const ARCHIVED_CARDS_DIALOG_ID = 'archived-cards-dialog';
 export const DELETE_ARCHIVED_CARD_DIALOG_ID = 'delete-archived-card-dialog';
 export const SCHEDULE_BLOCK_CATEGORY_FIELD = `${SCHEDULE_FORM_DIALOG_ID}-field-block-category`;
+const MOVE_MESSAGE_MILLIS = 10_000;
 const BOARD_PATH = '/board';
 const BOARD_QUERY_NAME = 'board';
 const CARD_QUERY_NAME = 'card';
@@ -186,6 +197,8 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
     setScheduleCategories,
   } = states;
   const router = useRouter();
+  const { handleReloadTracking, handleTrackingChanged } = useTracking();
+  const isOwnTrackingChangeRef = useRef(false);
   const lastWriteIdRef = useRef(0);
   const lastBoardOpenIdRef = useRef(0);
   const lastCardLoadIdRef = useRef(0);
@@ -269,10 +282,10 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
   );
 
   const runBoardWrite = useCallback(
-    async (
+    async <AnsweredBoard extends BoardRecord>(
       localChange: LocalBoardChange,
-      sendWrite: () => Promise<BoardRecord>,
-    ): Promise<boolean> => {
+      sendWrite: () => Promise<AnsweredBoard>,
+    ): Promise<AnsweredBoard | null> => {
       lastWriteIdRef.current += 1;
       const writeId = lastWriteIdRef.current;
       setOptimisticBoard((currentBoard) =>
@@ -285,13 +298,13 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
             ? currentBoard
             : confirmBoardWrite(currentBoard, writeId, answeredBoard),
         );
-        return true;
+        return answeredBoard;
       } catch (writeError) {
         setOptimisticBoard((currentBoard) =>
           currentBoard === null ? currentBoard : failBoardWrite(currentBoard, writeId),
         );
         reportAppError(writeError);
-        return false;
+        return null;
       }
     },
     [setOptimisticBoard],
@@ -381,10 +394,10 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
         const boardName = readBoardName(readNameForm(submitEvent));
         hidePopover(BOARD_SETTINGS_DIALOG_ID);
         if (boardName === shownBoard.board.name) return;
-        const isRenamed = await runBoardWrite({ kind: 'renameBoard', boardName }, () =>
+        const renamedBoard = await runBoardWrite({ kind: 'renameBoard', boardName }, () =>
           renameBoard({ boardId, boardName }),
         );
-        if (!isRenamed) return;
+        if (renamedBoard === null) return;
         setBoards((currentBoards) =>
           (currentBoards ?? [])
             .map((board) => (board.id === boardId ? { ...board, name: boardName } : board))
@@ -807,6 +820,7 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
       try {
         const ranSchedule = await runCardScheduleNow(scheduleId);
         replaceOpenSchedule(ranSchedule);
+        handleReloadTracking();
         toast.success(`Moved to ${ranSchedule.targetListName ?? 'its column'}`, {
           description: 'It’s at the top of the column.',
         });
@@ -818,7 +832,13 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
         reportAppError(runError);
       }
     },
-    [handleLoadScheduleRuns, reloadShownBoard, replaceOpenSchedule, scheduleRunsPages],
+    [
+      handleLoadScheduleRuns,
+      handleReloadTracking,
+      reloadShownBoard,
+      replaceOpenSchedule,
+      scheduleRunsPages,
+    ],
   );
 
   const handleDeleteSchedule = useCallback(
@@ -1016,12 +1036,40 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
     [setOpenCardDetail],
   );
 
+  const announceMoveEffects = useCallback(() => {
+    isOwnTrackingChangeRef.current = true;
+    handleTrackingChanged();
+    announceTasksChanged();
+  }, [handleTrackingChanged]);
+
+  const undoMove = useCallback(
+    async (movedCard: BoardCardRecord, moveId: string) => {
+      const { id: cardId, listId, position } = movedCard;
+      const restoredBoard = await runBoardWrite(
+        { kind: 'moveCard', cardId, listId, position },
+        () => undoCardMove({ cardId, moveId }),
+      );
+      if (restoredBoard !== null) announceMoveEffects();
+    },
+    [announceMoveEffects, runBoardWrite],
+  );
+
   const sendCardMove = useCallback(
-    (cardId: string, listId: string, position: number) =>
-      void runBoardWrite({ kind: 'moveCard', cardId, listId, position }, () =>
+    async (movedCard: BoardCardRecord, listId: string, position: number) => {
+      const cardId = movedCard.id;
+      const movedBoard = await runBoardWrite({ kind: 'moveCard', cardId, listId, position }, () =>
         moveCard({ cardId, moveTarget: { listId, position } }),
-      ),
-    [runBoardWrite],
+      );
+      if (movedBoard === null || movedBoard.moveEffects === null) return;
+      const { moveEffects } = movedBoard;
+      announceMoveEffects();
+      toast(describeMoveEffects(moveEffects), {
+        description: movedCard.title,
+        duration: MOVE_MESSAGE_MILLIS,
+        action: { label: 'Undo', onClick: () => void undoMove(movedCard, moveEffects.moveId) },
+      });
+    },
+    [announceMoveEffects, runBoardWrite, undoMove],
   );
 
   const handleDropCard = useCallback(
@@ -1033,7 +1081,7 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
       const landingPosition =
         isSameList && draggedCard.position < position ? position - 1 : position;
       if (isSameList && draggedCard.position === landingPosition) return;
-      sendCardMove(draggedCardId, listId, landingPosition);
+      void sendCardMove(draggedCard, listId, landingPosition);
     },
     [sendCardMove, shownBoard],
   );
@@ -1052,18 +1100,19 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
   const handleSubmitMoveCard = useCallback(
     (submitEvent: FormEvent<HTMLFormElement>) => {
       submitEvent.preventDefault();
-      if (openCardId === null || moveDialogListId === null) return;
+      const movedCard = shownBoard?.cards.find((cardRecord) => cardRecord.id === openCardId);
+      if (movedCard === undefined || moveDialogListId === null) return;
       const chosenPosition = Number(
         readFormText(new FormData(submitEvent.currentTarget), 'move-position'),
       );
       hidePopover(MOVE_CARD_DIALOG_ID);
-      sendCardMove(
-        openCardId,
+      void sendCardMove(
+        movedCard,
         moveDialogListId,
         Number.isInteger(chosenPosition) ? chosenPosition : 0,
       );
     },
-    [moveDialogListId, openCardId, sendCardMove],
+    [moveDialogListId, openCardId, sendCardMove, shownBoard],
   );
 
   const handleConfirmDeleteCard = useCallback(() => {
@@ -1134,7 +1183,9 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
   );
 
   const handleReloadAfterTracking = useCallback(async () => {
-    await reloadShownBoard();
+    const isOwnTrackingChange = isOwnTrackingChangeRef.current;
+    isOwnTrackingChangeRef.current = false;
+    if (!isOwnTrackingChange) await reloadShownBoard();
     if (openCardId === null) return;
     try {
       await refreshOpenCard(openCardId);
@@ -1168,6 +1219,7 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
       try {
         if (isArchived) {
           await archiveCard(cardId);
+          handleReloadTracking();
           await reloadShownBoard();
         } else {
           takeAnsweredBoard(await restoreCard(cardId));
@@ -1178,7 +1230,13 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
         reportAppError(archiveError);
       }
     },
-    [refreshOpenCard, reloadShownBoard, setArchivedCardsPage, takeAnsweredBoard],
+    [
+      handleReloadTracking,
+      refreshOpenCard,
+      reloadShownBoard,
+      setArchivedCardsPage,
+      takeAnsweredBoard,
+    ],
   );
 
   const loadArchivedCards = useCallback(
@@ -1275,6 +1333,21 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
     [takeAnsweredBoard],
   );
 
+  const handleChangeListAutomations = useCallback(
+    (listId: string, listAutomations: Partial<ListAutomations>) =>
+      void runBoardWrite({ kind: 'setListAutomations', listId, listAutomations }, () =>
+        setListAutomations({ listId, listAutomations }),
+      ),
+    [runBoardWrite],
+  );
+
+  const handleOpenColumnSettings = useCallback((listId: string) => {
+    showPopover(BOARD_SETTINGS_DIALOG_ID);
+    const entryField = document.getElementById(columnEntryFieldId(listId));
+    entryField?.closest('li')?.scrollIntoView?.({ block: 'start' });
+    entryField?.focus({ preventScroll: true });
+  }, []);
+
   return {
     shownBoard,
     handleLoadPage,
@@ -1326,6 +1399,8 @@ const useBoardEvents = (states: ReturnType<typeof useBoardStates>) => {
     handleDeleteSchedule,
     handleLoadScheduleRuns,
     handleSaveArchiveAfter,
+    handleChangeListAutomations,
+    handleOpenColumnSettings,
     handleSetCardArchived,
     handleChangeTrigger,
     handleLoadHistory,

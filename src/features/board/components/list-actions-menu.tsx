@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ClipboardCopy, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ClipboardCopy, Pencil, Settings2, Trash2 } from 'lucide-react';
 import MenuItem from '@/core/components/molecules/menu-item';
 import PopoverMenu, { MenuSeparator } from '@/core/components/molecules/popover-menu';
 import hidePopover from '@/core/popover';
@@ -12,6 +12,7 @@ type ListActionsMenuProps = {
   deleteDialogId: string;
   onCopyForPlanning: () => void;
   onRename: () => void;
+  onOpenSettings: () => void;
   onMoveBy: (positionStep: number) => void;
   onDelete: () => void;
 };
@@ -25,6 +26,7 @@ const ListActionsMenu = ({
   deleteDialogId,
   onCopyForPlanning,
   onRename,
+  onOpenSettings,
   onMoveBy,
   onDelete,
 }: ListActionsMenuProps) => {
@@ -47,6 +49,7 @@ const ListActionsMenu = ({
         popoverTarget={renameDialogId}
         onChoose={closeThen(onRename)}
       />
+      <MenuItem icon={<Settings2 />} label="Column settings" onChoose={closeThen(onOpenSettings)} />
       <MenuItem
         icon={<ArrowLeft />}
         label="Move left"

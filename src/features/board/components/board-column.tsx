@@ -1,4 +1,4 @@
-import { Archive, GripVertical, MoreHorizontal, Plus } from 'lucide-react';
+import { GripVertical, MoreHorizontal, Plus } from 'lucide-react';
 import { useState } from 'react';
 import joinClassNames from '@/core/class-names';
 import IconButton from '@/core/components/atoms/icon-button';
@@ -10,6 +10,7 @@ import {
   isLeavingElement,
 } from '@/features/board/components/board-drag';
 import CardComposer from '@/features/board/components/card-composer';
+import ColumnAutomationNotes from '@/features/board/components/column-automation-notes';
 import ListActionsMenu from '@/features/board/components/list-actions-menu';
 import type BoardList from '@/features/board/entities/board-list';
 import type BoardProperty from '@/features/board/entities/board-property';
@@ -31,11 +32,11 @@ type BoardColumnProps = {
   onDropCard: (draggedCardId: string, listId: string, position: number) => void;
   onDropList: (draggedListId: string, targetListId: string) => void;
   onRenameList: (listId: string) => void;
+  onOpenColumnSettings: (listId: string) => void;
   onMoveListBy: (listId: string, positionStep: number) => void;
   onDeleteList: (listId: string) => void;
   onCopyListForPlanning: (listId: string) => void;
   calendarTimeZone: string;
-  archiveAfter: string | null;
 };
 
 const BoardColumn = ({
@@ -55,11 +56,11 @@ const BoardColumn = ({
   onDropCard,
   onDropList,
   onRenameList,
+  onOpenColumnSettings,
   onMoveListBy,
   onDeleteList,
   onCopyListForPlanning,
   calendarTimeZone,
-  archiveAfter,
 }: BoardColumnProps) => {
   const [dropKind, setDropKind] = useState<'card' | 'list' | null>(null);
   const listMenuId = `list-actions-menu-${boardList.id}`;
@@ -118,12 +119,7 @@ const BoardColumn = ({
               {boardList.cards.length}
             </span>
           </div>
-          {archiveAfter === null ? null : (
-            <p className="flex items-center gap-1 text-[11px] text-muted-foreground/80">
-              <Archive aria-hidden="true" className="size-3 shrink-0" />
-              Archives after {archiveAfter}
-            </p>
-          )}
+          <ColumnAutomationNotes boardList={boardList} />
         </div>
         <IconButton
           label={`Actions for ${boardList.name}`}
@@ -141,6 +137,7 @@ const BoardColumn = ({
           deleteDialogId={deleteListDialogId}
           onCopyForPlanning={() => onCopyListForPlanning(boardList.id)}
           onRename={() => onRenameList(boardList.id)}
+          onOpenSettings={() => onOpenColumnSettings(boardList.id)}
           onMoveBy={(positionStep) => onMoveListBy(boardList.id, positionStep)}
           onDelete={() => onDeleteList(boardList.id)}
         />

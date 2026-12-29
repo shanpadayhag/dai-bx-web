@@ -6,11 +6,13 @@ import type {
   PropertyOptionRecord,
 } from '@/features/board/entities/board-record';
 import type CardPropertyValue from '@/features/board/entities/card-property-value';
+import type ListAutomations from '@/features/board/entities/list-automations';
 
 export type LocalBoardChange =
   | { kind: 'renameBoard'; boardName: string }
   | { kind: 'addList'; listRecord: BoardListRecord }
   | { kind: 'renameList'; listId: string; listName: string }
+  | { kind: 'setListAutomations'; listId: string; listAutomations: Partial<ListAutomations> }
   | { kind: 'moveList'; listId: string; position: number }
   | { kind: 'deleteList'; listId: string }
   | { kind: 'addCard'; cardRecord: BoardCardRecord }
@@ -172,6 +174,15 @@ export const applyBoardChange = (
       return {
         ...boardRecord,
         lists: renamed(boardRecord.lists, localChange.listId, localChange.listName),
+      };
+    case 'setListAutomations':
+      return {
+        ...boardRecord,
+        lists: boardRecord.lists.map((listRecord) =>
+          listRecord.id === localChange.listId
+            ? { ...listRecord, ...localChange.listAutomations }
+            : listRecord,
+        ),
       };
     case 'moveList':
       return {

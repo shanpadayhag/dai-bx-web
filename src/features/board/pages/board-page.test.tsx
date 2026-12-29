@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type Board from '@/features/board/entities/board';
 import type BoardRecord from '@/features/board/entities/board-record';
 import type { BoardCardRecord } from '@/features/board/entities/board-record';
+import type ListAutomations from '@/features/board/entities/list-automations';
+import type MoveEffects from '@/features/board/entities/move-effects';
 import {
   applyBoardChange,
   type LocalBoardChange,
@@ -25,6 +27,7 @@ import startBackendServer from '@/test-support/backend-server';
 import holdAnswers from '@/test-support/hold-answers';
 import serverProblem from '@/test-support/server-problem';
 import renderWithToaster from '@/test-support/render-with-toaster';
+import { NO_LIST_AUTOMATIONS } from '@/features/board/entities/list-automations';
 
 const routerReplace = vi.hoisted(() => vi.fn());
 const stableRouter = vi.hoisted(() => ({ push: vi.fn(), replace: routerReplace }));
@@ -55,9 +58,15 @@ const cardRecord = (
 const personalBoard: BoardRecord = {
   board: { id: 'board-personal', name: 'Personal' },
   lists: [
-    { id: 'list-backlog', name: 'Backlog', position: 0, archiveAfter: null },
-    { id: 'list-doing', name: 'Doing', position: 1, archiveAfter: null },
-    { id: 'list-done', name: 'Done', position: 2, archiveAfter: null },
+    {
+      id: 'list-backlog',
+      name: 'Backlog',
+      position: 0,
+      archiveAfter: null,
+      ...NO_LIST_AUTOMATIONS,
+    },
+    { id: 'list-doing', name: 'Doing', position: 1, archiveAfter: null, ...NO_LIST_AUTOMATIONS },
+    { id: 'list-done', name: 'Done', position: 2, archiveAfter: null, ...NO_LIST_AUTOMATIONS },
   ],
   cards: [
     cardRecord('card-plan', 'Plan the week', 'list-backlog', 0, { linkedTaskCount: 2 }),
@@ -78,6 +87,7 @@ let serverBoards: BoardRecord[] = [];
 let serverNotes = new Map<string, string>();
 let serverTrackedEventCounts = new Map<string, number>();
 let cardPatches: CardPatch[] = [];
+let nextMoveEffects: MoveEffects | null = null;
 
 const DEFAULT_NOTES = '## Outcome\nA calm week.\n';
 
@@ -168,6 +178,7 @@ beforeEach(() => {
   serverNotes = new Map();
   serverTrackedEventCounts = new Map();
   cardPatches = [];
+  nextMoveEffects = null;
   let createdCount = 0;
   backendServer.use(
     http.get('/backend/categories', () => HttpResponse.json([])),
@@ -198,7 +209,13 @@ beforeEach(() => {
         boardHolding((boardRecord) => boardRecord.board.id === params.boardId),
         {
           kind: 'addList',
-          listRecord: { id: `list-created-${createdCount}`, name, position: 0, archiveAfter: null },
+          listRecord: {
+            id: `list-created-${createdCount}`,
+            name,
+            position: 0,
+            archiveAfter: null,
+            ...NO_LIST_AUTOMATIONS,
+          },
         },
       );
     }),
@@ -208,13 +225,16 @@ beforeEach(() => {
       return answerChange(boardHolding(holdsList(listId)), { kind: 'moveList', listId, position });
     }),
     http.patch('/backend/lists/:listId', async ({ params, request }) => {
-      const { name } = (await request.json()) as { name: string };
+      const { name, ...listAutomations } = (await request.json()) as {
+        name?: string;
+      } & Partial<ListAutomations>;
       const listId = String(params.listId);
-      return answerChange(boardHolding(holdsList(listId)), {
-        kind: 'renameList',
-        listId,
-        listName: name,
-      });
+      return answerChange(
+        boardHolding(holdsList(listId)),
+        name === undefined
+          ? { kind: 'setListAutomations', listId, listAutomations }
+          : { kind: 'renameList', listId, listName: name },
+      );
     }),
     http.delete('/backend/lists/:listId', ({ params }) => {
       const listId = String(params.listId);
@@ -391,12 +411,16 @@ beforeEach(() => {
     http.post('/backend/cards/:cardId/move', async ({ params, request }) => {
       const { listId, position } = (await request.json()) as { listId: string; position: number };
       const cardId = String(params.cardId);
-      return answerChange(boardHolding(holdsCard(cardId)), {
+      const movedBoard = applyBoardChange(boardHolding(holdsCard(cardId)), {
         kind: 'moveCard',
         cardId,
         listId,
         position,
       });
+      serverBoards = serverBoards.map((serverBoard) =>
+        serverBoard.board.id === movedBoard.board.id ? movedBoard : serverBoard,
+      );
+      return HttpResponse.json({ ...movedBoard, moveEffects: nextMoveEffects });
     }),
     http.delete('/backend/cards/:cardId', ({ params }) => {
       const cardId = String(params.cardId);
@@ -551,10 +575,7 @@ test('a failed move puts the card back and says why', async () => {
   expect(cardTitlesIn('Done')).toEqual([]);
 });
 
-test('dragging a card onto another card takes that card’s place', async () => {
-  await openBoardPage();
-  const draggedTile = within(column('Backlog')).getByRole('button', { name: /Pay rent/ });
-  const targetTile = within(column('Doing')).getByRole('button', { name: /Ship the board/ });
+const dropCardOn = (draggedTile: HTMLElement, dropTarget: HTMLElement) => {
   const carriedData = new Map<string, string>();
   const dataTransfer = {
     types: [] as string[],
@@ -566,10 +587,17 @@ test('dragging a card onto another card takes that card’s place', async () => 
     dropEffect: 'none',
     effectAllowed: 'all',
   };
-
   fireEvent.dragStart(draggedTile, { dataTransfer });
-  fireEvent.dragOver(targetTile, { dataTransfer });
-  fireEvent.drop(targetTile, { dataTransfer });
+  fireEvent.dragOver(dropTarget, { dataTransfer });
+  fireEvent.drop(dropTarget, { dataTransfer });
+};
+
+test('dragging a card onto another card takes that card’s place', async () => {
+  await openBoardPage();
+  const draggedTile = within(column('Backlog')).getByRole('button', { name: /Pay rent/ });
+  const targetTile = within(column('Doing')).getByRole('button', { name: /Ship the board/ });
+
+  dropCardOn(draggedTile, targetTile);
 
   expect(cardTitlesIn('Doing')).toEqual(['Pay rent', 'Ship the board']);
   await waitFor(() =>
@@ -1551,6 +1579,7 @@ describe('card workflow, history and archive', () => {
                     toListName: 'Doing',
                     reason: 'started',
                     taskTitle: 'Draft the plan',
+                    moveEffects: null,
                   },
                 ],
                 hasMore: true,
@@ -1564,6 +1593,21 @@ describe('card workflow, history and archive', () => {
                     toListName: 'Backlog',
                     reason: 'byHand',
                     taskTitle: null,
+                    moveEffects: {
+                      moveId: 'move-1',
+                      startedClock: true,
+                      stoppedClockCount: 0,
+                      completedTaskCount: 0,
+                    },
+                  },
+                  {
+                    id: 'move-0',
+                    movedAt: '2026-11-07T10:00:00.000Z',
+                    fromListName: 'Done',
+                    toListName: 'Backlog',
+                    reason: 'undone',
+                    taskTitle: null,
+                    moveEffects: null,
                   },
                 ],
                 hasMore: false,
@@ -1668,7 +1712,10 @@ describe('card workflow, history and archive', () => {
       within(cardDialog).getByRole('button', { name: 'Show older moves', hidden: true }),
     );
 
-    expect(await within(cardDialog).findByText('Moved by hand')).toBeInTheDocument();
+    expect(
+      await within(cardDialog).findByText('Moved by hand · started the clock'),
+    ).toBeInTheDocument();
+    expect(within(cardDialog).getByText('Undid the move')).toBeInTheDocument();
     expect(historyRequests).toEqual(['', '?before=move-2']);
     expect(
       within(cardDialog).queryByRole('button', { name: 'Show older moves', hidden: true }),
@@ -1747,12 +1794,13 @@ describe('card workflow, history and archive', () => {
   test('Archive after saves the tidied length and a bad one shows the hint', async () => {
     const user = await openBoardPage();
     const settingsDialog = await openBoardSettings(user);
-    const doneLength = within(settingsDialog).getByLabelText(/^Done/);
+    const doneSettings = within(settingsDialog).getByRole('group', { name: 'Done', hidden: true });
+    const doneLength = within(doneSettings).getByLabelText('Archive after');
 
     await user.type(doneLength, '7d{Enter}');
 
     expect(await within(column('Done')).findByText('Archives after 1w')).toBeInTheDocument();
-    const savedLength = within(settingsDialog).getByLabelText(/^Done/);
+    const savedLength = within(doneSettings).getByLabelText('Archive after');
     expect(savedLength).toHaveValue('1w');
     await user.clear(savedLength);
     await user.type(savedLength, '3x{Enter}');
@@ -1760,7 +1808,202 @@ describe('card workflow, history and archive', () => {
     expect(
       await within(settingsDialog).findByText('Use days, weeks or months, like 3d, 2w or 1m.'),
     ).toBeInTheDocument();
-    expect(within(settingsDialog).getByLabelText(/^Done/)).toHaveValue('1w');
+    expect(within(doneSettings).getByLabelText('Archive after')).toHaveValue('1w');
+  });
+});
+
+const columnSettings = (settingsDialog: HTMLElement, listName: string) =>
+  within(settingsDialog).getByRole('group', { name: listName, hidden: true });
+
+const giveListAutomations = (listId: string, listAutomations: Partial<ListAutomations>) => {
+  serverBoards = serverBoards.map((boardRecord) =>
+    applyBoardChange(boardRecord, { kind: 'setListAutomations', listId, listAutomations }),
+  );
+};
+
+describe('column automations', () => {
+  test('each setting saves when it is changed and the column says what is on', async () => {
+    const user = await openBoardPage();
+    const doingSettings = columnSettings(await openBoardSettings(user), 'Doing');
+    const entrySelect = within(doingSettings).getByLabelText('When a card enters');
+
+    expect(entrySelect).toHaveDisplayValue('Do nothing');
+    await user.selectOptions(entrySelect, 'Start the clock');
+    await user.click(
+      within(doingSettings).getByRole('switch', {
+        name: 'Stop the clock when a card leaves',
+        hidden: true,
+      }),
+    );
+
+    expect(within(column('Doing')).getByText('Starts the clock')).toBeInTheDocument();
+    expect(within(column('Doing')).getByText('Stops on leave')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(serverBoardOf('board-personal')?.lists[1]).toMatchObject({
+        onEnter: 'startClock',
+        stopsClockOnLeave: true,
+      }),
+    );
+    await user.selectOptions(entrySelect, 'Mark its tasks done');
+    expect(within(column('Doing')).getByText('Marks tasks done')).toBeInTheDocument();
+    await user.selectOptions(entrySelect, 'Do nothing');
+    await waitFor(() =>
+      expect(serverBoardOf('board-personal')?.lists[1]).toMatchObject({
+        onEnter: null,
+        stopsClockOnLeave: true,
+      }),
+    );
+    expect(within(column('Doing')).queryByText('Marks tasks done')).not.toBeInTheDocument();
+  });
+
+  test('a setting that fails to save goes back and says why', async () => {
+    backendServer.use(http.patch('/backend/lists/:listId', serverProblem));
+    const user = await openBoardPage();
+    const doneSettings = columnSettings(await openBoardSettings(user), 'Done');
+    const entrySelect = within(doneSettings).getByLabelText('When a card enters');
+
+    await user.selectOptions(entrySelect, 'Mark its tasks done');
+
+    expect(await screen.findByText('Something broke on our side')).toBeInTheDocument();
+    expect(entrySelect).toHaveDisplayValue('Do nothing');
+    expect(within(column('Done')).queryByText('Marks tasks done')).not.toBeInTheDocument();
+  });
+
+  test('Column settings opens Board settings at that column', async () => {
+    const user = await openBoardPage();
+
+    await user.click(
+      within(column('Done')).getByRole('menuitem', { name: 'Column settings', hidden: true }),
+    );
+
+    const settingsDialog = screen.getByRole('dialog', { name: 'Board settings', hidden: true });
+    expect(settingsDialog).toHaveStyle({ display: 'block' });
+    expect(
+      within(columnSettings(settingsDialog, 'Done')).getByLabelText('When a card enters'),
+    ).toHaveFocus();
+  });
+
+  test('a move that did nothing else shows no message', async () => {
+    await openBoardPage();
+
+    dropCardOn(
+      within(column('Backlog')).getByRole('button', { name: /Pay rent/ }),
+      column('Doing'),
+    );
+
+    await waitFor(() =>
+      expect(serverCard('card-rent')).toMatchObject({ listId: 'list-doing', position: 1 }),
+    );
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+
+  describe('a move that did something', () => {
+    let undoRequests: string[];
+    let runningRequestCount: number;
+    let boardRequestCount: number;
+
+    beforeEach(() => {
+      undoRequests = [];
+      runningRequestCount = 0;
+      boardRequestCount = 0;
+      giveListAutomations('list-done', { onEnter: 'completeTasks' });
+      nextMoveEffects = {
+        moveId: 'move-9',
+        startedClock: false,
+        stoppedClockCount: 1,
+        completedTaskCount: 3,
+      };
+      backendServer.use(
+        http.get('/backend/tracking/running', () => {
+          runningRequestCount += 1;
+          return HttpResponse.json([]);
+        }),
+        http.get('/backend/account/time-tracking', () =>
+          HttpResponse.json({
+            checkInsEnabled: true,
+            checkInIntervalMinutes: 30,
+            firstCheckInMinutes: 30,
+            workingHoursStart: '16:00',
+            workingHoursEnd: '02:00',
+            trackedCategoryId: null,
+            calendarTimeZone: null,
+          }),
+        ),
+        http.get('/backend/boards/:boardId', ({ params }) => {
+          boardRequestCount += 1;
+          return HttpResponse.json(serverBoardOf(String(params.boardId)));
+        }),
+        http.post('/backend/cards/:cardId/moves/:moveId/undo', ({ params }) => {
+          undoRequests.push(`${String(params.cardId)} ${String(params.moveId)}`);
+          return answerChange(boardHolding(holdsCard(String(params.cardId))), {
+            kind: 'moveCard',
+            cardId: String(params.cardId),
+            listId: 'list-backlog',
+            position: 0,
+          });
+        }),
+      );
+    });
+
+    const dropPlanInDone = async () => {
+      const user = userEvent.setup();
+      renderWithToaster(
+        <TrackingProvider>
+          <BoardPage />
+        </TrackingProvider>,
+      );
+      const planTile = await screen.findByRole('button', { name: /Plan the week/ });
+      dropCardOn(planTile, column('Done'));
+      expect(await screen.findByText('Clock stopped · 3 tasks done')).toBeInTheDocument();
+      return user;
+    };
+
+    test('says what happened, refreshes what runs and tells the other pages', async () => {
+      const onTasksChanged = vi.fn();
+      window.addEventListener('daibx:tasks-changed', onTasksChanged);
+
+      await dropPlanInDone();
+
+      await waitFor(() => expect(runningRequestCount).toBe(2));
+      expect(onTasksChanged).toHaveBeenCalledTimes(1);
+      expect(boardRequestCount).toBe(1);
+      window.removeEventListener('daibx:tasks-changed', onTasksChanged);
+    });
+
+    test('Undo puts the card back at once and asks the API', async () => {
+      const heldUndo = holdAnswers();
+      backendServer.use(
+        http.post('/backend/cards/:cardId/moves/:moveId/undo', async () => {
+          await heldUndo.answersReleased;
+        }),
+      );
+      const user = await dropPlanInDone();
+      expect(cardTitlesIn('Done')).toEqual(['Plan the week']);
+
+      await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+      expect(cardTitlesIn('Backlog')).toEqual(['Plan the week', 'Pay rent']);
+      heldUndo.releaseAnswers();
+      await waitFor(() => expect(undoRequests).toEqual(['card-plan move-9']));
+      await waitFor(() => expect(runningRequestCount).toBe(3));
+      expect(cardTitlesIn('Backlog')).toEqual(['Plan the week', 'Pay rent']);
+      expect(cardTitlesIn('Done')).toEqual([]);
+    });
+
+    test('a refused Undo says why and leaves the card where it is', async () => {
+      backendServer.use(
+        http.post('/backend/cards/:cardId/moves/:moveId/undo', () =>
+          HttpResponse.json({ error: 'It’s too late to undo this move.' }, { status: 409 }),
+        ),
+      );
+      const user = await dropPlanInDone();
+
+      await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+      expect(await screen.findByText(/It’s too late to undo this move/)).toBeInTheDocument();
+      expect(cardTitlesIn('Done')).toEqual(['Plan the week']);
+      expect(cardTitlesIn('Backlog')).toEqual(['Pay rent']);
+    });
   });
 });
 

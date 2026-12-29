@@ -4,6 +4,7 @@ import type BoardRecord from '@/features/board/entities/board-record';
 import type { BoardCardRecord } from '@/features/board/entities/board-record';
 import type CardDetailRecord from '@/features/board/entities/card-detail-record';
 import BoardPropertyKind from '@/features/board/enums/board-property-kind';
+import { NO_LIST_AUTOMATIONS } from '@/features/board/entities/list-automations';
 
 const cardRecord = (id: string, listId: string, position: number): BoardCardRecord => ({
   id,
@@ -21,8 +22,8 @@ const cardRecord = (id: string, listId: string, position: number): BoardCardReco
 const boardRecord: BoardRecord = {
   board: { id: 'board', name: 'Personal' },
   lists: [
-    { id: 'doing', name: 'Doing', position: 1, archiveAfter: null },
-    { id: 'backlog', name: 'Backlog', position: 0, archiveAfter: null },
+    { id: 'doing', name: 'Doing', position: 1, archiveAfter: null, ...NO_LIST_AUTOMATIONS },
+    { id: 'backlog', name: 'Backlog', position: 0, archiveAfter: null, ...NO_LIST_AUTOMATIONS },
   ],
   cards: [
     cardRecord('second', 'backlog', 1),
@@ -65,13 +66,17 @@ describe('arrangeBoard', () => {
   test('keeps a list with no cards, and drops the record-only fields from cards', () => {
     const boardContents = arrangeBoard({
       ...boardRecord,
-      lists: [...boardRecord.lists, { id: 'done', name: 'Done', position: 2, archiveAfter: null }],
+      lists: [
+        ...boardRecord.lists,
+        { id: 'done', name: 'Done', position: 2, archiveAfter: null, ...NO_LIST_AUTOMATIONS },
+      ],
     });
 
     expect(boardContents.lists[2]).toEqual({
       id: 'done',
       name: 'Done',
       archiveAfter: null,
+      ...NO_LIST_AUTOMATIONS,
       cards: [],
     });
     expect(boardContents.lists[0]?.cards[0]).not.toHaveProperty('listId');

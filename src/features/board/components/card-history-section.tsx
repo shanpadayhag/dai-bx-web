@@ -7,6 +7,7 @@ import {
   CircleCheck,
   Hand,
   Play,
+  Undo2,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import Button from '@/core/components/atoms/button';
@@ -17,7 +18,7 @@ import { CardHistorySkeleton } from '@/features/board/components/card-panel-skel
 import { formatScheduleDay } from '@/features/board/entities/card-schedule';
 import type CardHistoryPage from '@/features/board/entities/card-history-page';
 import type CardMove from '@/features/board/entities/card-move';
-import { describeCardMoveReason, type CardMoveReason } from '@/features/board/entities/card-move';
+import { describeCardMove, type CardMoveReason } from '@/features/board/entities/card-move';
 
 const reasonIcons: Record<CardMoveReason, ReactNode> = {
   byHand: <Hand />,
@@ -27,6 +28,7 @@ const reasonIcons: Record<CardMoveReason, ReactNode> = {
   archivedIdle: <Archive />,
   archivedByHand: <Archive />,
   restored: <ArchiveRestore />,
+  undone: <Undo2 />,
 };
 
 type CardHistorySectionProps = {
@@ -104,7 +106,7 @@ const CardHistorySection = ({
                   <MoveColumns cardMove={cardMove} />
                 </p>
                 <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                  <span className="min-w-0 truncate">{describeCardMoveReason(cardMove)}</span>
+                  <span className="min-w-0 wrap-break-word">{describeCardMove(cardMove)}</span>
                   <time dateTime={cardMove.movedAt.toISOString()} className="tabular-nums">
                     {formatScheduleDay(cardMove.movedAt, calendarTimeZone)},{' '}
                     {formatClockInZone(cardMove.movedAt, calendarTimeZone)}

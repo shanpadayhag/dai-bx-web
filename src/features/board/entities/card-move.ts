@@ -1,5 +1,17 @@
+import {
+  describePastMoveEffects,
+  type default as MoveEffects,
+} from '@/features/board/entities/move-effects';
+
 type CardMoveReason =
-  'byHand' | 'schedule' | 'started' | 'finished' | 'archivedIdle' | 'archivedByHand' | 'restored';
+  | 'byHand'
+  | 'schedule'
+  | 'started'
+  | 'finished'
+  | 'archivedIdle'
+  | 'archivedByHand'
+  | 'restored'
+  | 'undone';
 
 type CardMove = {
   id: string;
@@ -8,6 +20,7 @@ type CardMove = {
   toListName: string | null;
   reason: CardMoveReason;
   taskTitle: string | null;
+  moveEffects: MoveEffects | null;
 };
 
 type CardMoveRecord = Omit<CardMove, 'movedAt'> & { movedAt: string };
@@ -22,7 +35,7 @@ const cardMoveFromRecord = (cardMoveRecord: CardMoveRecord): CardMove => ({
   movedAt: new Date(cardMoveRecord.movedAt),
 });
 
-const describeCardMoveReason = (cardMove: CardMove): string => {
+const describeMoveReason = (cardMove: CardMove): string => {
   switch (cardMove.reason) {
     case 'byHand':
       return 'Moved by hand';
@@ -38,9 +51,18 @@ const describeCardMoveReason = (cardMove: CardMove): string => {
       return 'Archived by hand';
     case 'restored':
       return 'Restored';
+    case 'undone':
+      return 'Undid the move';
   }
 };
 
+const describeCardMove = (cardMove: CardMove): string => {
+  const moveReason = describeMoveReason(cardMove);
+  return cardMove.moveEffects === null
+    ? moveReason
+    : `${moveReason} · ${describePastMoveEffects(cardMove.moveEffects)}`;
+};
+
 export type { CardHistoryRecord, CardMoveReason, CardMoveRecord };
-export { cardMoveFromRecord, describeCardMoveReason };
+export { cardMoveFromRecord, describeCardMove };
 export default CardMove;

@@ -38,6 +38,7 @@ const TodayPage = () => {
     calendarTimeZone,
     trackingRevision,
     hasRunningItems: (runningItems ?? []).length > 0,
+    handleReloadTracking,
   });
   useTasksChanged(handleReloadUpNext);
   const { accountName, categories, eventRecords, upNext, activityEntries, loadErrors, now } =

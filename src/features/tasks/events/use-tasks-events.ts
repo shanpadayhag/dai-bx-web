@@ -53,6 +53,7 @@ import {
 import useGroupVisibility from '@/features/tasks/events/use-group-visibility';
 import usePendingDeletes from '@/features/tasks/events/use-pending-deletes';
 import useRecentTicks from '@/features/tasks/events/use-recent-ticks';
+import { useTracking } from '@/features/tracking/states/tracking-context';
 import type useTasksStates from '@/features/tasks/states/use-tasks-states';
 
 export const NEW_GROUP_DIALOG_ID = 'new-group-dialog';
@@ -101,6 +102,8 @@ const pickStartingGroupId = (taskGroups: readonly TaskGroup[]) => {
 };
 
 const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
+  const { runningItems, handleReloadTracking } = useTracking();
+  const hasRunningItems = runningItems !== null && runningItems.length > 0;
   const {
     taskGroups,
     selectedTaskGroupId,
@@ -513,11 +516,21 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
         );
       }
       if (!isDone) forgetTicks([taskId]);
-      void runTaskWrite({ kind: isDone ? 'complete' : 'reopen', taskId }, () =>
-        setTaskDone({ taskId, isDone }),
-      );
+      void runTaskWrite({ kind: isDone ? 'complete' : 'reopen', taskId }, async () => {
+        const answeredGroupTasks = await setTaskDone({ taskId, isDone });
+        if (isDone && hasRunningItems) handleReloadTracking();
+        return answeredGroupTasks;
+      });
     },
-    [forgetTicks, rememberTicks, runTaskWrite, shownTaskRecords, taskView],
+    [
+      forgetTicks,
+      handleReloadTracking,
+      hasRunningItems,
+      rememberTicks,
+      runTaskWrite,
+      shownTaskRecords,
+      taskView,
+    ],
   );
 
   const handleDeleteTask = useCallback(

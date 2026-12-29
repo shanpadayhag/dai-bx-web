@@ -3,6 +3,7 @@ import type BoardRecord from '@/features/board/entities/board-record';
 import type { BoardCardRecord } from '@/features/board/entities/board-record';
 import { applyBoardChange } from '@/features/board/entities/board-record-changes';
 import BoardPropertyKind from '@/features/board/enums/board-property-kind';
+import { NO_LIST_AUTOMATIONS } from '@/features/board/entities/list-automations';
 
 const cardRecord = (id: string, listId: string, position: number): BoardCardRecord => ({
   id,
@@ -20,9 +21,9 @@ const cardRecord = (id: string, listId: string, position: number): BoardCardReco
 const boardRecord: BoardRecord = {
   board: { id: 'board', name: 'Personal' },
   lists: [
-    { id: 'backlog', name: 'Backlog', position: 0, archiveAfter: null },
-    { id: 'doing', name: 'Doing', position: 1, archiveAfter: null },
-    { id: 'done', name: 'Done', position: 2, archiveAfter: null },
+    { id: 'backlog', name: 'Backlog', position: 0, archiveAfter: null, ...NO_LIST_AUTOMATIONS },
+    { id: 'doing', name: 'Doing', position: 1, archiveAfter: null, ...NO_LIST_AUTOMATIONS },
+    { id: 'done', name: 'Done', position: 2, archiveAfter: null, ...NO_LIST_AUTOMATIONS },
   ],
   cards: [
     {
@@ -82,7 +83,13 @@ describe('applyBoardChange', () => {
   test('adds a list last whatever position it arrives with', () => {
     const changedBoard = applyBoardChange(boardRecord, {
       kind: 'addList',
-      listRecord: { id: 'ideas', name: 'Ideas', position: 0, archiveAfter: null },
+      listRecord: {
+        id: 'ideas',
+        name: 'Ideas',
+        position: 0,
+        archiveAfter: null,
+        ...NO_LIST_AUTOMATIONS,
+      },
     });
 
     expect(listOrder(changedBoard)).toEqual(['backlog@0', 'doing@1', 'done@2', 'ideas@3']);

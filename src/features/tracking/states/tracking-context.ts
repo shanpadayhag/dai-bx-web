@@ -15,6 +15,7 @@ type TrackingContextValue = {
   timeTrackingSettings: TimeTrackingSettings | null;
   trackingNow: Date;
   handleReloadTracking: () => void;
+  handleTrackingChanged: () => void;
   handleStartTask: (taskId: string) => Promise<boolean>;
   handleStartCard: (cardId: string) => Promise<boolean>;
   handleOpenFinish: (eventId: string) => void;
@@ -35,6 +36,7 @@ export const TrackingContext = createContext<TrackingContextValue>({
   timeTrackingSettings: null,
   trackingNow: new Date(),
   handleReloadTracking: doNothing,
+  handleTrackingChanged: doNothing,
   handleStartTask: startNothing,
   handleStartCard: startNothing,
   handleOpenFinish: doNothing,

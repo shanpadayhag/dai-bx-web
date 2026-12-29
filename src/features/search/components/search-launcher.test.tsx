@@ -103,6 +103,7 @@ const trackingValue = (overrides: Partial<TrackingContextValue> = {}): TrackingC
   timeTrackingSettings: null,
   trackingNow: new Date(),
   handleReloadTracking: () => undefined,
+  handleTrackingChanged: () => undefined,
   handleStartTask: () => Promise.resolve(true),
   handleStartCard: () => Promise.resolve(true),
   handleOpenFinish: () => undefined,

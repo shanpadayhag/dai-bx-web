@@ -3,12 +3,13 @@ import { expect, test } from 'vitest';
 import setListArchiveAfter from '@/features/board/actions/set-list-archive-after';
 import type BoardRecord from '@/features/board/entities/board-record';
 import startBackendServer from '@/test-support/backend-server';
+import { NO_LIST_AUTOMATIONS } from '@/features/board/entities/list-automations';
 
 const backendServer = startBackendServer();
 
 const boardRecord: BoardRecord = {
   board: { id: 'b1', name: 'Personal' },
-  lists: [{ id: 'l1', name: 'Done', position: 0, archiveAfter: '1w 3d' }],
+  lists: [{ id: 'l1', name: 'Done', position: 0, archiveAfter: '1w 3d', ...NO_LIST_AUTOMATIONS }],
   cards: [],
   properties: [],
 };
