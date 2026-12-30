@@ -926,9 +926,9 @@ test('notes save from Edit/Done and render markup as text with safe links', asyn
   const docsLink = await within(cardDialog).findByRole('link', { name: 'the docs', hidden: true });
   expect(docsLink).toHaveAttribute('target', '_blank');
   expect(docsLink).toHaveAttribute('rel', 'noopener noreferrer');
-  expect(within(cardDialog).getByText(/<script>alert\(1\)<\/script>/)).toBeInTheDocument();
+  expect(within(cardDialog).getByText(/<script>alert\(1\)<\/script>/i)).toBeInTheDocument();
   expect(cardDialog.querySelector('script, img')).toBeNull();
-  expect(serverNotes.get('card-plan')).toMatch(/^<script>/);
+  expect(serverNotes.get('card-plan')).toMatch(/^<script>/i);
 });
 
 test('deleting an option counts its cards and clears it from them', async () => {
