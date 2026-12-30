@@ -1,5 +1,8 @@
 # dai-bx-web — DaiBX 3
 
+[![Mozilla Observatory: A+ on 2026-12-30](https://img.shields.io/badge/Mozilla_Observatory-A%2B_%C2%B7_2026--12--30-2ea44f?style=for-the-badge)](https://developer.mozilla.org/en-US/observatory/analyze?host=dai-bx.vercel.app)
+[![SSL Labs: A on 2026-12-30](https://img.shields.io/badge/SSL_Labs-A_%C2%B7_2026--12--30-2ea44f?style=for-the-badge)](https://www.ssllabs.com/ssltest/analyze.html?d=dai-bx.vercel.app)
+
 The web frontend for DaiBX: one open-source workspace for nested tasks, a board and a calendar. Starting a task opens a calendar event and finishing it sets the end, with check-ins for when you step away.
 
 Live at [dai-bx.vercel.app](https://dai-bx.vercel.app). Tasks, the board, the calendar, time tracking, card schedules, card triggers, the card archive, group schedules, automatic scheduling, the Today screen, the activity feed, notifications and search run on the [Axum API](https://github.com/shanpadayhag/dai-bx-api). Every feature reads from `data_sources/backend/`. DaiBX 2 is retired; its code stays on the `v2` branch.
