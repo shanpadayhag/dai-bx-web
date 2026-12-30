@@ -1,8 +1,8 @@
 export const buildContentSecurityPolicy = (isDevelopment: boolean): string => {
-  const scriptSources = ["'self'", "'unsafe-inline'"];
+  const scriptSources = ["'self'"];
   const connectSources = ["'self'"];
   if (isDevelopment) {
-    scriptSources.push("'unsafe-eval'");
+    scriptSources.push("'unsafe-inline'", "'unsafe-eval'");
     connectSources.push('ws:');
   }
 

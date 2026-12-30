@@ -8,7 +8,7 @@ const PAGE_PATHS = ['/', '/sign-in', '/settings', '/tasks', '/board', '/calendar
 
 const PRODUCTION_CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self'",
@@ -37,7 +37,7 @@ test.each(PAGE_PATHS)('%s gets the security headers', async (pagePath) => {
   expect(pageHeaders.get('permissions-policy')).toBe('camera=(), microphone=(), geolocation=()');
 });
 
-test('the production policy allows only this site, inline boot scripts and outside images', () => {
+test('the production policy allows only this site’s script files, and outside images', () => {
   expect(buildContentSecurityPolicy(false)).toBe(PRODUCTION_CONTENT_SECURITY_POLICY);
 });
 
@@ -46,9 +46,11 @@ test('the development policy adds only what the Next dev server needs', () => {
 
   expect(developmentPolicy).toContain("script-src 'self' 'unsafe-inline' 'unsafe-eval'");
   expect(developmentPolicy).toContain("connect-src 'self' ws:");
-  expect(developmentPolicy.replace(" 'unsafe-eval'", '').replace(' ws:', '')).toBe(
-    PRODUCTION_CONTENT_SECURITY_POLICY,
-  );
+  expect(
+    developmentPolicy
+      .replace("script-src 'self' 'unsafe-inline' 'unsafe-eval'", "script-src 'self'")
+      .replace(' ws:', ''),
+  ).toBe(PRODUCTION_CONTENT_SECURITY_POLICY);
 });
 
 test('the service worker is always fetched fresh so an update reaches every device', async () => {

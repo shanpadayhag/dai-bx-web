@@ -10,6 +10,16 @@ Live at [dai-bx.vercel.app](https://dai-bx.vercel.app). Tasks, the board, the ca
 - Pushing a `v3.*` tag deploys prod to `dai-bx.vercel.app` once CI passes on the tagged commit.
 - Each milestone is a minor version on its own release branch, merged into `master` when it ships.
 
+## Security
+
+- Found a vulnerability? [`SECURITY.md`](SECURITY.md) says how to report it privately.
+- `npm run build` ends by locking each page to the exact inline scripts it was built with, so an injected script doesn't run. The production deploy stops if any page lost its policy.
+- How DaiBX measures up to ISO/IEC 27001:2022, SOC 2 and OWASP ASVS is in the API repository's [compliance pages](https://github.com/shanpadayhag/dai-bx-api/blob/master/docs/compliance/isms.md). It's a self-assessment, not a certificate.
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md). Released under the [MIT licence](LICENSE).
+
 ## Stack
 
 - Next.js 16 (App Router) and React 19, strict TypeScript
