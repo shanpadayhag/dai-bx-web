@@ -6,7 +6,8 @@ const POLICY_HEADER_NAME = 'Content-Security-Policy';
 const STRICT_SCRIPT_DIRECTIVE = "script-src 'self'";
 const SUPPORTED_MANIFEST_VERSION = 3;
 const LONGEST_POLICY_BYTES = 4096;
-const SCRIPT_PATTERN = /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\s*>/gi;
+const SCRIPT_PATTERN =
+  /<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script(?:[\s/][^>]*)?>/gi;
 const SOURCE_ATTRIBUTE_PATTERN = /(?:^|\s)src\s*=/i;
 const PLAIN_PATH_PATTERN = /^\/[\w/-]*$/;
 

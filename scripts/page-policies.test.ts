@@ -50,6 +50,14 @@ describe('hashInlineScripts', () => {
     ]);
   });
 
+  test('ends a script where a browser does', () => {
+    expect(
+      hashInlineScripts(
+        '<script>one()</script\t\n bar><script>two()</script/><script>three("</scripted>")</script >',
+      ),
+    ).toEqual([sha256('one()'), sha256('two()'), sha256('three("</scripted>")')]);
+  });
+
   test('hashes line breaks the way a browser reads them', () => {
     expect(hashInlineScripts('<script>one()\r\ntwo()\rthree()</script>')).toEqual([
       sha256('one()\ntwo()\nthree()'),
