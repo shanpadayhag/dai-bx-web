@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono, Instrument_Serif } from 'next/font/google';
-import Script from 'next/script';
 import type { ReactNode } from 'react';
 import MessageToaster from '@/core/components/organisms/message-toaster';
 import { APPEARANCE_BOOT_SCRIPT } from '@/core/appearance';
@@ -39,9 +38,7 @@ const RootLayout = ({ children }: { children: ReactNode }) => (
   >
     <head>
       <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOT_SCRIPT }} />
-      <Script id="ios-input-zoom" strategy="beforeInteractive">
-        {IOS_INPUT_ZOOM_SCRIPT}
-      </Script>
+      <script dangerouslySetInnerHTML={{ __html: IOS_INPUT_ZOOM_SCRIPT }} />
     </head>
     <body className="min-h-dvh">
       {children}

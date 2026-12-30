@@ -42,7 +42,11 @@ const contentChangelogEntrySource = {
     const compiledEntries = await Promise.all((await findFileNames()).map(compileEntry));
     return compiledEntries
       .map((compiledEntry) => compiledEntry.changelogEntry)
-      .sort((first, second) => second.date.localeCompare(first.date));
+      .sort(
+        (first, second) =>
+          second.date.localeCompare(first.date) ||
+          second.version.localeCompare(first.version, undefined, { numeric: true }),
+      );
   },
   findBySlug: async (slug: string): Promise<CompiledChangelogEntry | null> => {
     const fileName = (await findFileNames()).find((candidate) => candidate === `${slug}.mdx`);

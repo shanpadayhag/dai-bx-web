@@ -15,6 +15,15 @@ describe('contentChangelogEntrySource', () => {
     expect(entryDates).toEqual([...entryDates].sort().reverse());
   });
 
+  test('lists the higher version first when two entries share a date', async () => {
+    const changelogEntries = await contentChangelogEntrySource.findAll();
+    const sameDateVersions = changelogEntries
+      .filter((changelogEntry) => changelogEntry.date === '2026-12-30')
+      .map((changelogEntry) => changelogEntry.version);
+
+    expect(sameDateVersions).toEqual(['v3.13.0', 'v3.12.0']);
+  });
+
   test('takes each slug from its file name and every date as YYYY-MM-DD', async () => {
     const changelogEntries = await contentChangelogEntrySource.findAll();
 
