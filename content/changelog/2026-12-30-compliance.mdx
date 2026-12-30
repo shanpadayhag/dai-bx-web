@@ -1,0 +1,23 @@
+export const metadata = {
+  title: 'Security you can check',
+  version: 'v3.13.0',
+  date: '2026-12-30',
+  summary: 'Every page now runs only the scripts it was built with, and how DaiBX protects your data is written down in public.',
+};
+
+This release changes little that you can see. It makes DaiBX harder to attack, and lets you check how your data is looked after instead of taking our word for it.
+
+## Safer pages
+
+- Every page now runs only the scripts it was built with. If someone managed to slip a script into a page, your browser would refuse to run it.
+
+## Written down, in public
+
+- [How DaiBX protects your data](https://github.com/shanpadayhag/dai-bx-api/tree/master/docs/compliance) goes through all 93 security controls of ISO/IEC 27001, says which ones apply and points to the proof for each.
+- It’s our own assessment, not a certificate. No outside auditor has checked it.
+- Found a security problem? The [security policy](https://github.com/shanpadayhag/dai-bx-web/blob/master/SECURITY.md) says how to report it privately.
+
+## Behind the scenes
+
+- Nothing joins DaiBX’s main code until its tests, a security scan and a written checklist have all passed. GitHub makes no exception, not even for the owner.
+- Known problems in the libraries DaiBX uses are fixed, and none is on an ignore list any more.
