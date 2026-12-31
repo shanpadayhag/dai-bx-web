@@ -13,7 +13,7 @@ const AuthFrame = ({ title, description, icon, footer, children }: AuthFrameProp
   <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
     <div className="flex flex-col px-6 py-8 sm:px-12">
       <Logo />
-      <div className="mx-auto grid w-full max-w-[380px] flex-1 content-center gap-8 py-12">
+      <main className="mx-auto grid w-full max-w-[380px] flex-1 content-center gap-8 py-12">
         <div className="grid gap-2">
           {icon ? <div className="mb-3">{icon}</div> : null}
           <h1 className="text-[28px] font-semibold tracking-[-0.025em] text-foreground">{title}</h1>
@@ -21,7 +21,7 @@ const AuthFrame = ({ title, description, icon, footer, children }: AuthFrameProp
         </div>
         {children}
         <p className="text-sm text-muted-foreground">{footer}</p>
-      </div>
+      </main>
     </div>
     <div className="relative isolate hidden overflow-hidden bg-ink lg:block">
       <div

@@ -75,3 +75,10 @@ test('collects no password or code', () => {
 
   expect(document.querySelector('input')).toBeNull();
 });
+
+test('the form is the main part of the page', () => {
+  renderSignInAt('/sign-in');
+  expect(screen.getByRole('main')).toContainElement(
+    screen.getByRole('link', { name: 'Continue with Accounts' }),
+  );
+});
