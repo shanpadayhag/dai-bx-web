@@ -45,6 +45,29 @@ export const applyAppearance = (appearance: Appearance) => {
 const ACCENT_COLORS: readonly AccentColor[] = ['blue', 'indigo', 'teal', 'violet', 'graphite'];
 const THEME_MODES: readonly ThemeMode[] = ['light', 'dark', 'system'];
 
+const readStoredAppearance = (): Partial<Appearance> | null => {
+  try {
+    const storedAppearance: unknown = JSON.parse(
+      window.localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? 'null',
+    );
+    return typeof storedAppearance === 'object' ? storedAppearance : null;
+  } catch {
+    return null;
+  }
+};
+
+export const applyStoredAppearance = () => {
+  const storedAppearance = readStoredAppearance();
+  const storedTheme = THEME_MODES.find((themeMode) => themeMode === storedAppearance?.theme);
+  const storedAccentColor = ACCENT_COLORS.find(
+    (accentColor) => accentColor === storedAppearance?.accentColor,
+  );
+  if (storedTheme && storedTheme !== DEFAULT_THEME) setRootAttribute('theme', storedTheme);
+  if (storedAccentColor && storedAccentColor !== DEFAULT_ACCENT_COLOR) {
+    setRootAttribute('accent', storedAccentColor);
+  }
+};
+
 export const readAppliedAppearance = (): Appearance => {
   const rootDataset = document.documentElement.dataset;
   const appliedAccentColor = ACCENT_COLORS.find(

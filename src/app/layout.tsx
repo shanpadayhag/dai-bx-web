@@ -1,22 +1,14 @@
 import type { Metadata, Viewport } from 'next';
-import { Geist, Geist_Mono, Instrument_Serif } from 'next/font/google';
 import type { ReactNode } from 'react';
 import MessageToaster from '@/core/components/organisms/message-toaster';
 import { APPEARANCE_BOOT_SCRIPT } from '@/core/appearance';
+import appConfig from '@/core/config/app-config';
 import { IOS_INPUT_ZOOM_SCRIPT } from '@/core/ios-input-zoom';
+import FONT_VARIABLES from '@/core/styles/font-variables';
 import '@/core/styles/globals.css';
 
-const geistSans = Geist({ subsets: ['latin'], variable: '--font-geist-sans' });
-const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' });
-const instrumentSerif = Instrument_Serif({
-  subsets: ['latin'],
-  weight: '400',
-  style: ['normal', 'italic'],
-  variable: '--font-instrument-serif',
-});
-
 export const metadata: Metadata = {
-  metadataBase: new URL('https://dai-bx.vercel.app'),
+  metadataBase: new URL(appConfig.siteOrigin),
   manifest: '/manifest.webmanifest',
   title: { default: 'DaiBX — tasks, board and calendar in one place', template: '%s · DaiBX' },
   description:
@@ -31,11 +23,7 @@ export const viewport: Viewport = {
 };
 
 const RootLayout = ({ children }: { children: ReactNode }) => (
-  <html
-    lang="en"
-    className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable}`}
-    suppressHydrationWarning
-  >
+  <html lang="en" className={FONT_VARIABLES} suppressHydrationWarning>
     <head>
       <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOT_SCRIPT }} />
       <script dangerouslySetInnerHTML={{ __html: IOS_INPUT_ZOOM_SCRIPT }} />

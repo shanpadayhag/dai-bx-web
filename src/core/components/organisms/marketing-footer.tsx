@@ -27,11 +27,19 @@ const footerColumns = [
       { label: 'Create an account', href: '/sign-in' },
     ],
   },
+  {
+    title: 'Your data',
+    links: [
+      { label: 'Privacy', href: '/privacy' },
+      { label: 'Terms', href: `${appConfig.accountsOrigin}/terms` },
+      { label: 'Security', href: '/security' },
+    ],
+  },
 ] as const;
 
 const MarketingFooter = () => (
   <footer className="border-t border-border">
-    <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-[1.4fr_repeat(3,1fr)]">
+    <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
       <div className="grid content-start gap-3">
         <Logo />
         <p className="max-w-[32ch] text-sm text-muted-foreground">

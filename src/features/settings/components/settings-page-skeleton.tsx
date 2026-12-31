@@ -6,6 +6,7 @@ import NotificationSettingsSkeleton from '@/features/notifications/components/no
 import SettingRowSkeleton from '@/features/settings/components/setting-row-skeleton';
 import SettingsSection from '@/features/settings/components/settings-section';
 import settingsSectionTexts from '@/features/settings/components/settings-section-texts';
+import YourDataLinks from '@/features/settings/components/your-data-links';
 
 const switchSkeleton = <Skeleton className="h-5.5 w-9.5 rounded-full" />;
 
@@ -77,6 +78,9 @@ const SettingsPageSkeleton = () => (
       </SettingsSection>
       <SettingsSection {...settingsSectionTexts.notifications}>
         <NotificationSettingsSkeleton />
+      </SettingsSection>
+      <SettingsSection {...settingsSectionTexts.yourData}>
+        <YourDataLinks />
       </SettingsSection>
     </LoadingStatus>
   </div>
