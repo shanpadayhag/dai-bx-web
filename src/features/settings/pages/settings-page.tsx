@@ -22,6 +22,7 @@ import SettingRow from '@/features/settings/components/setting-row';
 import SettingsPageSkeleton from '@/features/settings/components/settings-page-skeleton';
 import SettingsSection from '@/features/settings/components/settings-section';
 import settingsSectionTexts from '@/features/settings/components/settings-section-texts';
+import YourDataLinks from '@/features/settings/components/your-data-links';
 import useSettingsEvents from '@/features/settings/events/use-settings-events';
 import useSettingsStates from '@/features/settings/states/use-settings-states';
 
@@ -251,6 +252,9 @@ const SettingsPage = () => {
           workingHoursEnd={timeTracking.workingHoursEnd}
           workingHoursSectionId={WORKING_HOURS_SECTION_ID}
         />
+        <SettingsSection {...settingsSectionTexts.yourData}>
+          <YourDataLinks />
+        </SettingsSection>
       </div>
       <DeleteCategoryDialog
         categoryName={

@@ -38,11 +38,11 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md). Released under the [MIT licence](LICEN
 
 ## Backend
 
-Next.js is frontend only: there are no route handlers or server actions. The browser calls the Axum API at `/backend/...` on this app's own origin, and `src/proxy.ts` forwards it to `API_ORIGIN` with the `/backend` prefix removed, adding the `ORIGIN_SECRET` the API requires. The proxy runs for `/backend` only, never for pages. The page and the API share one origin, so the API's HttpOnly cookies are first-party.
+Next.js is frontend only: there are no server actions, and the one route handler, `/.well-known/security.txt`, is written once at build time. The browser calls the Axum API at `/backend/...` on this app's own origin, and `src/proxy.ts` forwards it to `API_ORIGIN` with the `/backend` prefix removed, adding the `ORIGIN_SECRET` the API requires. The proxy runs for `/backend` only, never for pages. The page and the API share one origin, so the API's HttpOnly cookies are first-party.
 
 People sign in with [Accounts](https://github.com/shanpadayhag/accounts), the sign-in shared with Study Aid and Savings Tracker. `/sign-in` is one link to `/backend/auth/sign-in/start`, which the API answers with a redirect to Accounts; Accounts sends the browser back to `/backend/auth/callback`, where the API starts the session. The app never shows a password or code field. Settings links to Accounts for the name, email, password, authenticator, devices and deletion.
 
-Set `API_ORIGIN` and `ORIGIN_SECRET` before `dev` (see `.env.example`). Locally `API_ORIGIN` is the API's `cargo lambda watch` on `http://localhost:9000`, and `ORIGIN_SECRET` matches the API's `.env`. On Vercel, Production points at the production Lambda's Function URL and uses that Lambda's secret.
+Set `API_ORIGIN` and `ORIGIN_SECRET` before `dev` (see `.env.example`). Locally `API_ORIGIN` is the API's `cargo lambda watch` on `http://localhost:9000`, and `ORIGIN_SECRET` matches the API's `.env`. `CONTACT_EMAIL` is needed at build time: it's the address on `/privacy`, `/security` and in `security.txt`, kept out of the public code. On Vercel, Production points at the production Lambda's Function URL and uses that Lambda's secret.
 
 ## Changelog
 

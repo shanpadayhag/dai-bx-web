@@ -26,6 +26,7 @@ type ApiRequest = {
 const UNAUTHORIZED_STATUS = 401;
 const REFRESH_PATH = '/auth/refresh';
 const TIME_ZONE_HEADER_NAME = 'X-Time-Zone';
+const NO_CONTENT_STATUS = 204;
 const FALLBACK_ERROR_MESSAGE = 'try again in a moment';
 const UNREACHABLE_MESSAGE = 'check your connection and try again';
 
@@ -92,6 +93,7 @@ const toApiError = async (errorResponse: Response) => {
 
 const readResponse = async <ResponseBody>(response: Response): Promise<ResponseBody> => {
   if (!response.ok) throw await toApiError(response);
+  if (response.status === NO_CONTENT_STATUS) return undefined as ResponseBody;
   return (await response.json()) as ResponseBody;
 };
 

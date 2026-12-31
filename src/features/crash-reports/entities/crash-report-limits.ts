@@ -1,0 +1,2 @@
+export const MOST_REPORTS_PER_PAGE_LOAD = 5;
+export const MOST_FRAMES_PER_REPORT = 10;

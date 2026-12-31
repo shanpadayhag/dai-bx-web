@@ -30,6 +30,10 @@ const settingsSectionTexts = {
     title: 'Notifications',
     description: 'Reach you when DaiBX isn’t open: check-ins, schedule runs and blocks starting.',
   },
+  yourData: {
+    title: 'Your data',
+    description: 'What DaiBX keeps about you, the rules, and how it’s protected.',
+  },
 } as const;
 
 export default settingsSectionTexts;

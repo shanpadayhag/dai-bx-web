@@ -113,6 +113,17 @@ test('the account section names the person and links to Accounts to manage it', 
   expect(screen.queryByLabelText(/password/i)).toBeNull();
 });
 
+test('the data section leads to the privacy, terms and security pages', async () => {
+  await openSettings();
+
+  expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
+  expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute(
+    'href',
+    'https://sp-account.vercel.app/terms',
+  );
+  expect(screen.getByRole('link', { name: 'Security' })).toHaveAttribute('href', '/security');
+});
+
 test('a link to a section brings that section into view once the settings load', async () => {
   const scrollIntoView = vi.fn();
   Element.prototype.scrollIntoView = scrollIntoView;

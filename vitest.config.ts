@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 process.env.TZ = 'America/Los_Angeles';
+process.env.APP_VERSION = '0.0.0';
 
 export default defineConfig({
   plugins: [react()],
