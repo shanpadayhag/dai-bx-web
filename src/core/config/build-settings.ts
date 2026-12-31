@@ -4,4 +4,10 @@ const readRequired = (settingName: string): string => {
   return settingValue;
 };
 
-export const contactEmail = (): string => readRequired('CONTACT_EMAIL');
+const EMAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const contactEmail = (): string => {
+  const settingValue = readRequired('CONTACT_EMAIL');
+  if (!EMAIL_ADDRESS.test(settingValue)) throw new Error('CONTACT_EMAIL must be an email address');
+  return settingValue;
+};
