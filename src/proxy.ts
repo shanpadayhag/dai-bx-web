@@ -12,7 +12,9 @@ export const proxy = (request: NextRequest): NextResponse => {
 
   const { pathname, search } = request.nextUrl;
   const apiPath = pathname.slice(appConfig.backendPath.length) || '/';
-  const apiUrl = new URL(`${apiPath}${search}`, apiProxySettings.apiOrigin);
+  const apiUrl = new URL(apiProxySettings.apiOrigin);
+  apiUrl.pathname = apiPath;
+  apiUrl.search = search;
   const forwardedHeaders = new Headers(request.headers);
   forwardedHeaders.set(ORIGIN_SECRET_HEADER, apiProxySettings.originSecret);
 

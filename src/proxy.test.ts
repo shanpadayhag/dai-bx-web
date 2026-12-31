@@ -37,6 +37,20 @@ test('a /backend call is rewritten to the API without the prefix, keeping its qu
   expect(getRewrittenUrl(response)).toBe('https://lambda.example/task-groups?page=2');
 });
 
+test('a path that looks like another address still goes to the API', () => {
+  stubApiSettings();
+
+  for (const disguisedPath of [
+    '//evil.example/x',
+    '/\\\\evil.example/x',
+    '/https://evil.example/x',
+  ]) {
+    const response = proxy(new NextRequest(`${APP_URL}/backend${disguisedPath}?page=2`));
+
+    expect(new URL(getRewrittenUrl(response) ?? '').host).toBe('lambda.example');
+  }
+});
+
 test('the rewrite carries the origin secret and replaces one the browser sent', () => {
   stubApiSettings();
 
