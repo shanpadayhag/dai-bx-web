@@ -237,14 +237,17 @@
     }
   }
 
-  .details-panel {
-    inset: auto 0 var(--keyboard-inset, 0px);
+  .details-panel,
+  .item-dialog {
+    inset: 0 0 var(--keyboard-inset, 0px);
     margin: 0;
     width: 100%;
     max-width: none;
-    max-height: 85dvh;
-    border-radius: 1.25rem 1.25rem 0 0;
-    padding-bottom: env(safe-area-inset-bottom);
+    height: auto;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
   }
 
   .details-panel::backdrop {
@@ -252,14 +255,20 @@
   }
 
   @media (width >= 40rem) {
-    .details-panel {
+    .details-panel,
+    .item-dialog {
       inset: 0;
       margin: auto;
       width: 27.5rem;
       height: fit-content;
       max-height: calc(100dvh - 2rem);
+      border: 1px solid var(--border);
       border-radius: 1rem;
-      padding-bottom: 0;
+      padding: 0;
+    }
+
+    .item-dialog {
+      width: min(40rem, calc(100vw - 2rem));
     }
   }
 

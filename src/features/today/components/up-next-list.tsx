@@ -20,6 +20,7 @@ type UpNextListProps = {
   onRetry: () => void;
   timeZone: string;
   todayDate: string;
+  currentWallClock: string;
   runningSourceIds: ReadonlySet<string>;
   onStartTask: (taskId: string) => void;
   onTickTask: (taskId: string) => void;
@@ -31,6 +32,7 @@ const UpNextList = ({
   onRetry,
   timeZone,
   todayDate,
+  currentWallClock,
   runningSourceIds,
   onStartTask,
   onTickTask,
@@ -98,7 +100,9 @@ const UpNextList = ({
                       </Badge>
                     )}
                     {upNextTask.due === null ? null : (
-                      <Badge tone={isDuePast(upNextTask.due, todayDate) ? 'warning' : 'neutral'}>
+                      <Badge
+                        tone={isDuePast(upNextTask.due, currentWallClock) ? 'warning' : 'neutral'}
+                      >
                         <CalendarDays aria-hidden="true" />
                         <span className="sr-only">Due </span>
                         {formatDue(upNextTask.due, todayDate)}

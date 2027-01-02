@@ -3,7 +3,6 @@ import {
   ArchiveRestore,
   ArrowRight,
   CalendarClock,
-  ChevronRight,
   CircleCheck,
   Hand,
   Play,
@@ -31,7 +30,7 @@ const reasonIcons: Record<CardMoveReason, ReactNode> = {
   undone: <Undo2 />,
 };
 
-type CardHistorySectionProps = {
+type CardHistoryListProps = {
   historyPage: CardHistoryPage | null;
   calendarTimeZone: string;
   onLoadHistory: (olderThanMoveId: string | null) => void;
@@ -53,43 +52,27 @@ const MoveColumns = ({ cardMove }: { cardMove: CardMove }) => {
   );
 };
 
-const CardHistorySection = ({
+const CardHistoryList = ({
   historyPage,
   calendarTimeZone,
   onLoadHistory,
-}: CardHistorySectionProps) => {
+}: CardHistoryListProps) => {
   const moves = historyPage?.moves ?? [];
   const oldestMove = moves.at(-1);
   return (
-    <details
-      className="group/history"
-      onToggle={(toggleEvent) => {
-        if (toggleEvent.currentTarget.open && historyPage === null) onLoadHistory(null);
-      }}
-    >
-      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-md text-[13px] font-semibold text-foreground focus-visible:ring-4 focus-visible:ring-primary/15 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-        <ChevronRight
-          aria-hidden="true"
-          className="size-4 text-muted-foreground transition-transform duration-150 group-open/history:rotate-90"
-        />
-        History
-      </summary>
+    <div>
       {historyPage?.loadError != null ? (
-        <LoadFailed
-          loadError={historyPage.loadError}
-          className="mt-3"
-          onRetry={() => onLoadHistory(null)}
-        />
+        <LoadFailed loadError={historyPage.loadError} onRetry={() => onLoadHistory(null)} />
       ) : moves.length === 0 && (historyPage === null || historyPage.isLoading) ? (
-        <LoadingStatus label="Loading history" className="mt-3">
+        <LoadingStatus label="Loading history">
           <CardHistorySkeleton />
         </LoadingStatus>
       ) : moves.length === 0 ? (
-        <p className="mt-2 text-[13px] text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground">
           No moves yet. Every move from now on shows here, with why it happened.
         </p>
       ) : (
-        <ol className="mt-3 grid">
+        <ol className="grid">
           {moves.map((cardMove) => (
             <li
               key={cardMove.id}
@@ -129,8 +112,8 @@ const CardHistorySection = ({
           Show older moves
         </Button>
       ) : null}
-    </details>
+    </div>
   );
 };
 
-export default CardHistorySection;
+export default CardHistoryList;

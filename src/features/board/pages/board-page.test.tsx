@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type Board from '@/features/board/entities/board';
 import type BoardRecord from '@/features/board/entities/board-record';
 import type { BoardCardRecord } from '@/features/board/entities/board-record';
+import { CARD_ON_ITS_OWN } from '@/features/board/entities/card-item';
 import type ListAutomations from '@/features/board/entities/list-automations';
 import type MoveEffects from '@/features/board/entities/move-effects';
 import {
@@ -42,6 +43,7 @@ const cardRecord = (
   position: number,
   overrides: Partial<BoardCardRecord> = {},
 ): BoardCardRecord => ({
+  ...CARD_ON_ITS_OWN,
   id,
   listId,
   position,
@@ -74,6 +76,7 @@ const personalBoard: BoardRecord = {
     cardRecord('card-ship', 'Ship the board', 'list-doing', 0),
   ],
   properties: [],
+  recheckAt: null,
 };
 
 const studiesBoard: BoardRecord = {
@@ -81,6 +84,7 @@ const studiesBoard: BoardRecord = {
   lists: [],
   cards: [],
   properties: [],
+  recheckAt: null,
 };
 
 let serverBoards: BoardRecord[] = [];
@@ -198,6 +202,7 @@ beforeEach(() => {
         lists: [],
         cards: [],
         properties: [],
+        recheckAt: null,
       };
       serverBoards = [...serverBoards, createdBoard];
       return HttpResponse.json(createdBoard, { status: 201 });
@@ -452,6 +457,12 @@ const cardTitlesIn = (listName: string) =>
 const listNames = () =>
   screen.getAllByRole('heading', { level: 2 }).map((listHeading) => listHeading.textContent);
 
+const itemAction = (actionLabel: string) =>
+  within(screen.getByLabelText('Item actions')).getByRole('menuitem', {
+    name: actionLabel,
+    hidden: true,
+  });
+
 const openCard = async (user: ReturnType<typeof userEvent.setup>, cardTitle: string) => {
   await user.click(screen.getByRole('button', { name: new RegExp(cardTitle) }));
   const cardDialog = screen.getByRole('dialog', { name: 'Card details', hidden: true });
@@ -543,7 +554,7 @@ test('a card added to a list shows at once and stays after the server answers', 
 test('Move to… sends a card to another list at the chosen spot', async () => {
   const user = await openBoardPage();
   await openCard(user, 'Plan the week');
-  await user.click(screen.getByRole('button', { name: 'Move to…', hidden: true }));
+  await user.click(itemAction('Move to…'));
   const moveDialog = screen.getByRole('dialog', { name: 'Move Plan the week', hidden: true });
   await user.click(within(moveDialog).getByRole('radio', { name: 'Done', hidden: true }));
   await user.click(within(moveDialog).getByRole('button', { name: 'Move card', hidden: true }));
@@ -565,7 +576,7 @@ test('a failed move puts the card back and says why', async () => {
   );
   const user = await openBoardPage();
   await openCard(user, 'Plan the week');
-  await user.click(screen.getByRole('button', { name: 'Move to…', hidden: true }));
+  await user.click(itemAction('Move to…'));
   const moveDialog = screen.getByRole('dialog', { name: 'Move Plan the week', hidden: true });
   await user.click(within(moveDialog).getByRole('radio', { name: 'Done', hidden: true }));
   await user.click(within(moveDialog).getByRole('button', { name: 'Move card', hidden: true }));
@@ -610,7 +621,7 @@ test('dragging a card onto another card takes that card’s place', async () => 
 test('renaming a card from its title saves the new title', async () => {
   const user = await openBoardPage();
   const cardDialog = await openCard(user, 'Plan the week');
-  const titleBox = within(cardDialog).getByRole('textbox', { name: 'Card title', hidden: true });
+  const titleBox = within(cardDialog).getByRole('textbox', { name: 'Name', hidden: true });
 
   await user.clear(titleBox);
   await user.type(titleBox, 'Plan next week{Enter}');
@@ -630,7 +641,7 @@ describe('renaming a card with tracked time asks about its calendar events', () 
 
   const renamePlanCard = async (user: ReturnType<typeof userEvent.setup>) => {
     const cardDialog = await openCard(user, 'Plan the week');
-    const titleBox = within(cardDialog).getByRole('textbox', { name: 'Card title', hidden: true });
+    const titleBox = within(cardDialog).getByRole('textbox', { name: 'Name', hidden: true });
     await user.clear(titleBox);
     await user.type(titleBox, 'Plan next week{Enter}');
     return {
@@ -666,9 +677,9 @@ describe('renaming a card with tracked time asks about its calendar events', () 
 
     await user.keyboard('{Escape}');
 
-    expect(
-      within(cardDialog).getByRole('textbox', { name: 'Card title', hidden: true }),
-    ).toHaveValue('Plan the week');
+    expect(within(cardDialog).getByRole('textbox', { name: 'Name', hidden: true })).toHaveValue(
+      'Plan the week',
+    );
     expect(cardPatches).toEqual([]);
   });
 });
@@ -748,14 +759,15 @@ test('Add schedule fills in the schedule form only once it is opened', async () 
 test('deleting a card says what goes with it and removes it', async () => {
   const user = await openBoardPage();
   const cardDialog = await openCard(user, 'Plan the week');
-  await user.click(within(cardDialog).getByRole('button', { name: 'Delete card', hidden: true }));
+  expect(cardDialog).toBeInTheDocument();
+  await user.click(itemAction('Delete card'));
   const deleteDialog = screen.getByRole('dialog', {
     name: 'Delete “Plan the week”?',
     hidden: true,
   });
 
-  expect(within(deleteDialog).getByText(/Its 2 tasks stay on the Tasks page/)).toBeInTheDocument();
-  await user.click(within(deleteDialog).getByRole('button', { name: 'Delete card', hidden: true }));
+  expect(within(deleteDialog).getByText(/Its notes and properties go with it/)).toBeInTheDocument();
+  await user.click(within(deleteDialog).getByRole('button', { name: 'Delete', hidden: true }));
 
   expect(cardTitlesIn('Backlog')).toEqual(['Pay rent']);
 });
@@ -887,12 +899,12 @@ test('clearing a number field clears the value', async () => {
 test('a due time waits for a date, and clearing the date clears both', async () => {
   const user = await openBoardPage();
   const cardDialog = await openCard(user, 'Plan the week');
-  const dueTimeBox = within(cardDialog).getByLabelText(/^Due time, optional, /);
+  const dueTimeBox = within(cardDialog).getByLabelText(/^Due time, /);
 
   expect(dueTimeBox).toBeDisabled();
-  await pickDate(user, within(cardDialog).getByLabelText('Due'), '2026-11-20');
+  await pickDate(user, within(cardDialog).getByLabelText(/^Due date, /), '2026-11-20');
   await waitFor(() => expect(serverCard('card-plan')?.dueDate).toBe('2026-11-20'));
-  const enabledTimeBox = within(cardDialog).getByLabelText(/^Due time, optional, /);
+  const enabledTimeBox = within(cardDialog).getByLabelText(/^Due time, /);
   expect(enabledTimeBox).toBeEnabled();
   await pickTime(user, enabledTimeBox, '09:30');
   await waitFor(() => expect(serverCard('card-plan')?.dueTime).toBe('09:30'));
@@ -1064,7 +1076,7 @@ test('a card named in the address opens with the board', async () => {
 
   const cardDialog = await screen.findByRole('dialog', { name: 'Card details', hidden: true });
   expect(
-    await within(cardDialog).findByRole('textbox', { name: 'Card title', hidden: true }),
+    await within(cardDialog).findByRole('textbox', { name: 'Name', hidden: true }),
   ).toHaveValue('Pay rent');
   expect(cardDialog).toHaveStyle({ display: 'block' });
   expect(routerReplace).toHaveBeenCalledWith('/board?board=board-personal', { scroll: false });
@@ -1477,7 +1489,7 @@ describe('card schedules', () => {
   });
 });
 
-describe('card workflow, history and archive', () => {
+describe('card moves, history and archive', () => {
   type ArchivedServerCard = { card: BoardCardRecord; fromListName: string; how: 'idle' | 'byHand' };
   let serverTriggers: Map<string, CardTriggers>;
   let archivedServerCards: Map<string, ArchivedServerCard>;
@@ -1726,7 +1738,7 @@ describe('card workflow, history and archive', () => {
     const user = await openBoardPage();
     const cardDialog = await openCard(user, 'Plan the week');
 
-    await user.click(within(cardDialog).getByRole('button', { name: 'Archive', hidden: true }));
+    await user.click(itemAction('Archive'));
 
     expect(await within(cardDialog).findByText(/^Archived on .*, by hand$/)).toBeInTheDocument();
     await waitFor(() => expect(cardTitlesIn('Backlog')).toEqual(['Pay rent']));
@@ -1758,9 +1770,7 @@ describe('card workflow, history and archive', () => {
       name: 'Delete “Ship the board”?',
       hidden: true,
     });
-    await user.click(
-      within(deleteDialog).getByRole('button', { name: 'Delete card', hidden: true }),
-    );
+    await user.click(within(deleteDialog).getByRole('button', { name: 'Delete', hidden: true }));
 
     await waitFor(() =>
       expect(within(archivedDialog).getByText('No archived cards.')).toBeInTheDocument(),
@@ -2063,16 +2073,16 @@ describe('loading a card’s details', () => {
 
     for (const waitingLabel of [
       'Loading notes',
-      'Loading tasks',
+      'Loading steps',
       'Loading schedules',
-      'Loading workflow',
+      'Loading moves',
     ]) {
       expect(within(cardDialog).getByText(waitingLabel)).toBeInTheDocument();
     }
     expect(within(cardDialog).queryByText('Don’t move')).toBeNull();
     heldCard.releaseAnswers();
     expect(await within(cardDialog).findByText('A calm week.')).toBeInTheDocument();
-    expect(within(cardDialog).queryByText(/^Loading (notes|tasks|schedules|workflow)$/)).toBeNull();
+    expect(within(cardDialog).queryByText(/^Loading (notes|steps|schedules|moves)$/)).toBeNull();
   });
 
   test('a failed load says so in the panel and Try again fills it in', async () => {

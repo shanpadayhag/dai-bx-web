@@ -12,6 +12,7 @@ const boardRecord: BoardRecord = {
   lists: [],
   cards: [],
   properties: [],
+  recheckAt: null,
 };
 
 test('sends each property and option write to its route with its body', async () => {

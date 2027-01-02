@@ -1,4 +1,5 @@
 import { formatInZone } from '@/core/zoned-time';
+import type { CardKind } from '@/features/board/entities/card-item';
 
 type ArchiveHow = 'idle' | 'byHand';
 
@@ -9,6 +10,7 @@ type CardArchive = {
 
 type ArchivedCard = CardArchive & {
   id: string;
+  kind: CardKind;
   title: string;
   fromListName: string | null;
 };

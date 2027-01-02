@@ -15,6 +15,7 @@ const taskGroup = (id: string, dueNow: boolean, hidden = false): TaskGroup => ({
   hidden,
   shows: null,
   unchecks: null,
+  card: null,
   timetable: { ...ALWAYS_DUE_TIMETABLE, dueNow },
 });
 

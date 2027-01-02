@@ -33,7 +33,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md). Released under the [MIT licence](LICEN
 ## Layout
 
 - `src/app/` holds routes only, in three groups: `(marketing)`, `(auth)` and `(app)`.
-- `src/features/<feature>/` holds each feature's pages, components, entities and data sources.
+- `src/features/<feature>/` holds each feature's pages, components, entities and data sources. `items` is the details panel that Tasks and Board share.
 - `src/core/` holds what no single feature owns: config, the design system components, and styles.
 
 ## Backend

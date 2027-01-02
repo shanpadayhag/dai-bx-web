@@ -15,6 +15,11 @@ const ARCHIVED_LIST_NAME = 'Archived';
 
 const toBoardCard = (cardRecord: Omit<BoardCardRecord, 'listId' | 'position'>): BoardCard => ({
   id: cardRecord.id,
+  kind: cardRecord.kind,
+  taskId: cardRecord.taskId,
+  groupId: cardRecord.groupId,
+  groupName: cardRecord.groupName,
+  isDone: cardRecord.isDone,
   title: cardRecord.title,
   dueDate: cardRecord.dueDate,
   dueTime: cardRecord.dueTime,

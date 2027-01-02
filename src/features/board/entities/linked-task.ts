@@ -4,6 +4,7 @@ type LinkedTask = {
   isDone: boolean;
   groupId: string;
   groupName: string;
+  depth: number;
 };
 
 export default LinkedTask;

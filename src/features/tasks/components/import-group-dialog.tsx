@@ -1,8 +1,11 @@
 import { CircleAlert, FileJson, ListTree, Upload } from 'lucide-react';
 import Button from '@/core/components/atoms/button';
+import LoadingStatus from '@/core/components/molecules/loading-status';
 import PopoverPanel from '@/core/components/molecules/popover-panel';
+import SkeletonText from '@/core/components/molecules/skeleton-text';
 import type { FormEvent } from 'react';
 import type GroupImportPreview from '@/features/tasks/entities/group-import-preview';
+import type { PlainImportTask } from '@/features/tasks/data_sources/backend/task-group-source';
 import { type GroupImportReading } from '@/features/tasks/entities/group-import-preview';
 import type GroupImportProblem from '@/features/tasks/entities/group-import-problem';
 
@@ -83,6 +86,30 @@ const PreviewSummary = ({ importPreview }: { importPreview: GroupImportPreview }
   );
 };
 
+const PLAIN_TASK_REASONS: Record<PlainImportTask['reason'], string> = {
+  task: 'is already a task',
+  group: 'is already a group',
+  taken: 'goes to an earlier task in this file',
+};
+
+const PlainTasksNotice = ({ plainTasks }: { plainTasks: readonly PlainImportTask[] }) => (
+  <div className="grid gap-1.5 rounded-xl bg-warning-soft p-3.5 text-[13px]">
+    <p className="font-medium text-foreground">
+      {plainTasks.length === 1
+        ? '1 task arrives without its card'
+        : `${plainTasks.length} tasks arrive without their cards`}
+    </p>
+    <ul className="grid gap-1 text-muted-foreground">
+      {plainTasks.map((plainTask, taskIndex) => (
+        <li key={`${taskIndex}-${plainTask.taskName}`} className="wrap-anywhere">
+          “{plainTask.taskName}”: the card “{plainTask.cardTitle}”{' '}
+          {PLAIN_TASK_REASONS[plainTask.reason]}.
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
 const ProblemNotice = ({ importProblem }: { importProblem: GroupImportProblem }) => (
   <div
     role="alert"
@@ -113,6 +140,7 @@ const ImportGroupDialog = ({
   onSubmit,
 }: ImportGroupDialogProps) => {
   const importPreview = groupImportReading?.kind === 'ready' ? groupImportReading.preview : null;
+  const plainTasks = groupImportReading?.kind === 'ready' ? groupImportReading.plainTasks : [];
   const importProblem = groupImportReading?.kind === 'problem' ? groupImportReading.problem : null;
 
   return (
@@ -136,6 +164,13 @@ const ImportGroupDialog = ({
           onChooseFile={onChooseFile}
         />
         {importPreview === null ? null : <PreviewSummary importPreview={importPreview} />}
+        {plainTasks === null ? (
+          <LoadingStatus label="Checking the file’s cards">
+            <SkeletonText className="w-48" />
+          </LoadingStatus>
+        ) : plainTasks.length === 0 ? null : (
+          <PlainTasksNotice plainTasks={plainTasks} />
+        )}
         {importProblem === null ? null : <ProblemNotice importProblem={importProblem} />}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" popoverTarget={id} popoverTargetAction="hide">
@@ -143,7 +178,7 @@ const ImportGroupDialog = ({
           </Button>
           <Button
             type="submit"
-            disabled={importPreview === null || isSubmitting}
+            disabled={importPreview === null || plainTasks === null || isSubmitting}
             aria-busy={isSubmitting}
           >
             Import group

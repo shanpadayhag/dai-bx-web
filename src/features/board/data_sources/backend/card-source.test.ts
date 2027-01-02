@@ -2,6 +2,7 @@ import { http, HttpResponse, type JsonBodyType } from 'msw';
 import { expect, test } from 'vitest';
 import backendCardSource from '@/features/board/data_sources/backend/card-source';
 import type BoardRecord from '@/features/board/entities/board-record';
+import { CARD_ON_ITS_OWN } from '@/features/board/entities/card-item';
 import type CardDetailRecord from '@/features/board/entities/card-detail-record';
 import startBackendServer from '@/test-support/backend-server';
 
@@ -12,6 +13,7 @@ const boardRecord: BoardRecord = {
   lists: [],
   cards: [],
   properties: [],
+  recheckAt: null,
 };
 
 test('sends each card write to its route with its body', async () => {
@@ -50,9 +52,46 @@ test('sends each card write to its route with its body', async () => {
   ]);
 });
 
+test('sends each change of what a card is to its route', async () => {
+  const receivedRequests: { method: string; path: string; body: unknown }[] = [];
+  const recordRequest = async ({ request }: { request: Request }) => {
+    receivedRequests.push({
+      method: request.method,
+      path: new URL(request.url).pathname,
+      body: await request.json().catch(() => undefined),
+    });
+    return HttpResponse.json(boardRecord);
+  };
+  backendServer.use(
+    http.put('/backend/tasks/t1/card', recordRequest),
+    http.put('/backend/task-groups/g1/card', recordRequest),
+    http.delete('/backend/cards/c1/place', recordRequest),
+    http.put('/backend/cards/c1/group', recordRequest),
+    http.delete('/backend/cards/c1/group', recordRequest),
+    http.post('/backend/cards/c1/steps', recordRequest),
+  );
+
+  await backendCardSource.putTask('t1', 'l1');
+  await backendCardSource.putTaskGroup('g1', 'l1');
+  await backendCardSource.takeOffBoard('c1');
+  await backendCardSource.putInGroup('c1', 'g1');
+  await backendCardSource.keepOnlyCard('c1');
+  await backendCardSource.addStep('c1', 'Ask Ana');
+
+  expect(receivedRequests).toEqual([
+    { method: 'PUT', path: '/backend/tasks/t1/card', body: { listId: 'l1' } },
+    { method: 'PUT', path: '/backend/task-groups/g1/card', body: { listId: 'l1' } },
+    { method: 'DELETE', path: '/backend/cards/c1/place', body: {} },
+    { method: 'PUT', path: '/backend/cards/c1/group', body: { groupId: 'g1' } },
+    { method: 'DELETE', path: '/backend/cards/c1/group', body: {} },
+    { method: 'POST', path: '/backend/cards/c1/steps', body: { name: 'Ask Ana' } },
+  ]);
+});
+
 test("reads a card's detail", async () => {
   const cardDetailRecord: CardDetailRecord = {
     card: {
+      ...CARD_ON_ITS_OWN,
       id: 'c1',
       listId: 'l1',
       position: 0,

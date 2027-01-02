@@ -1,7 +1,8 @@
+import type CardItem from '@/features/board/entities/card-item';
 import type CardPropertyValue from '@/features/board/entities/card-property-value';
 import type NextMove from '@/features/board/entities/next-move';
 
-type BoardCard = {
+type BoardCard = CardItem & {
   id: string;
   title: string;
   dueDate: string | null;

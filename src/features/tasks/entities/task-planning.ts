@@ -1,5 +1,6 @@
 import { formatClockRange, formatClockTime } from '@/core/clock-time';
 import { addCalendarDays, calendarDateTitle } from '@/core/zoned-time';
+import { formatEstimate } from '@/features/tasks/entities/estimate';
 
 export type TaskPriority = 'high' | 'normal' | 'low';
 
@@ -40,7 +41,21 @@ export const formatDue = (due: TaskDue, todayDate: string): string => {
   return due.time === null ? dueDay : `${dueDay} ${formatClockTime(due.time)}`;
 };
 
-export const isDuePast = (due: TaskDue, todayDate: string): boolean => due.date < todayDate;
+export const isDuePast = (due: TaskDue, currentWallClock: string): boolean =>
+  `${due.date}T${due.time ?? '24:00'}` <= currentWallClock;
 
 export const formatPlanBetween = (planBetween: PlanBetween): string =>
   formatClockRange(planBetween.start, planBetween.end);
+
+export const describePlanning = ({
+  estimateMinutes,
+  priority,
+  planBetween,
+}: Omit<TaskPlanning, 'due'> & { estimateMinutes: number | null }): string => {
+  const setParts = [
+    ...(estimateMinutes === null ? [] : [formatEstimate(estimateMinutes)]),
+    ...(priority === 'normal' ? [] : [`${TASK_PRIORITY_LABELS[priority]} priority`]),
+    ...(planBetween === null ? [] : [formatPlanBetween(planBetween)]),
+  ];
+  return setParts.length === 0 ? 'Nothing set' : setParts.join(' · ');
+};

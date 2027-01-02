@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { partsInZone } from '@/core/zoned-time';
+import { partsInZone, wallClockInZone } from '@/core/zoned-time';
 import ActivityFeed from '@/features/activity/components/activity-feed';
 import { calendarEventFromRecord } from '@/features/calendar/entities/calendar-event-record';
 import RunningNowList from '@/features/today/components/running-now-list';
@@ -83,6 +83,7 @@ const TodayPage = () => {
             onRetry={handleReloadUpNext}
             timeZone={calendarTimeZone}
             todayDate={todayDate}
+            currentWallClock={wallClockInZone(now, calendarTimeZone)}
             runningSourceIds={runningSourceIds}
             onStartTask={handleStartTask}
             onTickTask={handleTickTask}

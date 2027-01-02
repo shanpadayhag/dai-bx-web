@@ -261,7 +261,7 @@ const ScheduleRow = ({
         <IconButton
           label="Actions for this schedule"
           popoverTarget={menuId}
-          className="-mt-0.5 -mr-1 size-8"
+          className="-mt-0.5 -mr-1 size-8 pointer-coarse:size-11"
         >
           <MoreHorizontal />
         </IconButton>
@@ -354,6 +354,7 @@ const CardScheduleSection = ({
         <Button
           variant="ghost"
           size="sm"
+          className="pointer-coarse:h-11"
           disabled={schedules === null || isAtLimit}
           title={isAtLimit ? `A card can have up to ${SCHEDULE_LIMIT} schedules` : undefined}
           popoverTarget={formDialogId}

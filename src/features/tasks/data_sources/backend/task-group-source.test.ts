@@ -97,3 +97,12 @@ test('imports a group file with POST /task-groups/import', async () => {
 
   expect(readBody()).toEqual(importFile);
 });
+
+test('checks an import file with POST /task-groups/import/preview', async () => {
+  const plainTasks = [{ taskName: 'Pay rent', cardTitle: 'Rent', reason: 'taken' }];
+  const importFile = { name: 'Plan', tasks: [{ name: 'Pay rent', card: 'c1' }] };
+  const readBody = captureBody('post', '/backend/task-groups/import/preview', { plainTasks });
+
+  await expect(backendTaskGroupSource.previewImport(importFile)).resolves.toEqual({ plainTasks });
+  expect(readBody()).toEqual(importFile);
+});

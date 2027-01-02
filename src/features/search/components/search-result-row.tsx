@@ -42,20 +42,26 @@ const describeEventTime = (startsAt: Date, endsAt: Date, timeZone: string): stri
   return `${dayText} · ${formatClockRangeInZone(startsAt, endsAt, timeZone)}`;
 };
 
+const joinPlaces = (...placeNames: readonly (string | null)[]) =>
+  placeNames.filter((placeName) => placeName !== null && placeName !== '').join(' · ');
+
 const resultContext = (searchResult: SearchResult, calendarTimeZone: string): string => {
   switch (searchResult.kind) {
-    case 'tasks': {
-      const parentPath = shownParentPath(searchResult);
-      return parentPath === ''
-        ? searchResult.groupName
-        : `${searchResult.groupName} · ${parentPath}`;
-    }
+    case 'tasks':
+      return joinPlaces(
+        searchResult.groupName,
+        shownParentPath(searchResult),
+        searchResult.listName,
+      );
     case 'groups':
-      return searchResult.openTaskCount === 1
-        ? '1 open task'
-        : `${searchResult.openTaskCount} open tasks`;
+      return joinPlaces(
+        searchResult.openTaskCount === 1
+          ? '1 open task'
+          : `${searchResult.openTaskCount} open tasks`,
+        searchResult.listName,
+      );
     case 'cards':
-      return `${searchResult.boardName} · ${searchResult.listName}`;
+      return joinPlaces(searchResult.boardName, searchResult.listName, searchResult.groupName);
     case 'events':
       return describeEventTime(searchResult.startsAt, searchResult.endsAt, calendarTimeZone);
   }

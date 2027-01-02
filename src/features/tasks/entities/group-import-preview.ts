@@ -1,3 +1,4 @@
+import type { PlainImportTask } from '@/features/tasks/data_sources/backend/task-group-source';
 import type GroupImportProblem from '@/features/tasks/entities/group-import-problem';
 
 type GroupImportPreview = {
@@ -9,7 +10,12 @@ type GroupImportPreview = {
 };
 
 export type GroupImportReading =
-  | { kind: 'ready'; preview: GroupImportPreview; importFile: unknown }
+  | {
+      kind: 'ready';
+      preview: GroupImportPreview;
+      importFile: unknown;
+      plainTasks: readonly PlainImportTask[] | null;
+    }
   | { kind: 'problem'; problem: GroupImportProblem };
 
 type TaskListTally = {
@@ -37,6 +43,14 @@ const tallyTasks = (tasksValue: unknown, level: number): TaskListTally =>
     { taskCount: 0, deepestLevel: 0 },
   );
 
+const hasCardReference = (tasksValue: unknown): boolean =>
+  readTaskList(tasksValue).some(
+    (taskValue) =>
+      isPlainObject(taskValue) &&
+      ((taskValue.card !== undefined && taskValue.card !== null) ||
+        hasCardReference(taskValue.tasks)),
+  );
+
 const readName = (namedValue: unknown) =>
   isPlainObject(namedValue) && typeof namedValue.name === 'string' ? namedValue.name.trim() : '';
 
@@ -57,6 +71,7 @@ export const readGroupImport = (fileName: string, fileText: string): GroupImport
   return {
     kind: 'ready',
     importFile,
+    plainTasks: hasCardReference(importFile.tasks) ? null : [],
     preview: {
       fileName,
       groupName: readName(importFile),

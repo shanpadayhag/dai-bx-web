@@ -47,6 +47,18 @@ const backendCardSource = {
   undoMove: (cardId: BoardCardRecord['id'], moveId: MoveEffects['moveId']) =>
     apiClient.post<BoardRecord>(`/cards/${cardId}/moves/${moveId}/undo`),
   delete: (cardId: BoardCardRecord['id']) => apiClient.delete<BoardRecord>(`/cards/${cardId}`),
+  putTask: (taskId: string, listId: BoardListRecord['id']) =>
+    apiClient.put<BoardRecord>(`/tasks/${taskId}/card`, { listId }),
+  putTaskGroup: (taskGroupId: string, listId: BoardListRecord['id']) =>
+    apiClient.put<BoardRecord>(`/task-groups/${taskGroupId}/card`, { listId }),
+  takeOffBoard: (cardId: BoardCardRecord['id']) =>
+    apiClient.delete<BoardRecord>(`/cards/${cardId}/place`),
+  putInGroup: (cardId: BoardCardRecord['id'], taskGroupId: string) =>
+    apiClient.put<CardDetailRecord>(`/cards/${cardId}/group`, { groupId: taskGroupId }),
+  keepOnlyCard: (cardId: BoardCardRecord['id']) =>
+    apiClient.delete<CardDetailRecord>(`/cards/${cardId}/group`),
+  addStep: (cardId: BoardCardRecord['id'], stepName: string) =>
+    apiClient.post<CardDetailRecord>(`/cards/${cardId}/steps`, { name: stepName }),
   setValue: (
     cardId: BoardCardRecord['id'],
     propertyId: BoardPropertyRecord['id'],

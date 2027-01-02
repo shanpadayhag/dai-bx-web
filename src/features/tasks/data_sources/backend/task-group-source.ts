@@ -9,6 +9,16 @@ export type TaskGroupDraft = {
   unchecks: GroupUnchecks | null;
 };
 
+export type PlainImportTask = {
+  taskName: string;
+  cardTitle: string;
+  reason: 'task' | 'group' | 'taken';
+};
+
+type ImportPreviewAnswer = {
+  plainTasks: PlainImportTask[];
+};
+
 type DeletedAnswer = {
   status: 'deleted';
 };
@@ -25,6 +35,8 @@ const backendTaskGroupSource = {
     apiClient.post<TaskGroup>(`/task-groups/${taskGroupId}/show`),
   delete: (taskGroupId: TaskGroup['id']) =>
     apiClient.delete<DeletedAnswer>(`/task-groups/${taskGroupId}`),
+  previewImport: (importFile: unknown) =>
+    apiClient.post<ImportPreviewAnswer>('/task-groups/import/preview', importFile),
   importFile: (importFile: unknown) =>
     apiClient.post<GroupTasks>('/task-groups/import', importFile),
 };

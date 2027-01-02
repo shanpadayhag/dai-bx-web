@@ -11,6 +11,7 @@ const boardRecord: BoardRecord = {
   lists: [],
   cards: [],
   properties: [],
+  recheckAt: null,
 };
 
 test('lists boards and reads one board', async () => {
