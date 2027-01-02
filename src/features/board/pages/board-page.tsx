@@ -10,13 +10,17 @@ import {
   Settings2,
   WifiOff,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
 import Button from '@/core/components/atoms/button';
 import IconButton from '@/core/components/atoms/icon-button';
 import EmptyState from '@/core/components/molecules/empty-state';
 import LoadingStatus from '@/core/components/molecules/loading-status';
 import PageHeader from '@/core/components/molecules/page-header';
+import RenameEventsDialog from '@/core/components/organisms/rename-events-dialog';
+import useBoardChanged from '@/core/board-changed';
 import JUMP_HIGHLIGHT_MILLIS from '@/core/jump-highlight';
+import { showPopover } from '@/core/popover';
 import ArchivedCardsDialog, {
   archivedCardRowId,
 } from '@/features/board/components/archived-cards-dialog';
@@ -27,21 +31,17 @@ import BoardNameDialog from '@/features/board/components/board-name-dialog';
 import BoardPageSkeleton from '@/features/board/components/board-page-skeleton';
 import BoardSettingsDialog from '@/features/board/components/board-settings-dialog';
 import BoardSwitcher from '@/features/board/components/board-switcher';
-import CardDetailDialog from '@/features/board/components/card-detail-dialog';
-import CardHistorySection from '@/features/board/components/card-history-section';
-import CardScheduleSection from '@/features/board/components/card-schedule-section';
-import CardWorkflowSection from '@/features/board/components/card-workflow-section';
 import ConfirmDeleteDialog from '@/features/board/components/confirm-delete-dialog';
 import MoveCardDialog from '@/features/board/components/move-card-dialog';
 import NewPropertyDialog from '@/features/board/components/new-property-dialog';
 import NoBoardsState from '@/features/board/components/no-boards-state';
 import NoListsState from '@/features/board/components/no-lists-state';
 import PropertyFormDialog from '@/features/board/components/property-form-dialog';
-import { arrangeBoard, arrangeCardDetail } from '@/features/board/entities/board-arrangement';
-import { cardArchiveFromRecord } from '@/features/board/entities/card-archive';
+import { arrangeBoard } from '@/features/board/entities/board-arrangement';
 import {
+  countCardsByFate,
   describeBoardDeletion,
-  describeCardDeletion,
+  describeItemDeletion,
   describeListDeletion,
   describePropertyUseDeletion,
 } from '@/features/board/entities/delete-summary';
@@ -64,22 +64,33 @@ import useBoardEvents, {
   PROPERTY_FORM_DIALOG_ID,
   RENAME_CARD_EVENTS_DIALOG_ID,
   RENAME_LIST_DIALOG_ID,
-  SCHEDULE_FORM_DIALOG_ID,
 } from '@/features/board/events/use-board-events';
 import {
   countCardsUsingOption,
   countCardsUsingProperty,
 } from '@/features/board/entities/property-use';
 import useBoardStates from '@/features/board/states/use-board-states';
-import { RUNNING_LIST_ID } from '@/features/tracking/events/use-tracking-events';
+import useBoardRecheck from '@/features/board/events/use-board-recheck';
+import BoardItemPanel from '@/features/items/components/board-item-panel';
+import PutInGroupDialog from '@/features/items/components/put-in-group-dialog';
+import TakeOffBoardDialog from '@/features/items/components/take-off-board-dialog';
+import openItemOf from '@/features/items/entities/open-item';
+import usePutInGroup from '@/features/items/events/use-put-in-group';
+import useTakeOffBoard from '@/features/items/events/use-take-off-board';
+import useCardItemStates from '@/features/items/states/use-card-item-states';
 import { useTracking } from '@/features/tracking/states/tracking-context';
 
 const isPendingCard = (cardId: string) => cardId.startsWith(PENDING_CARD_ID_PREFIX);
 
 const BoardPage = () => {
   const states = useBoardStates();
-  const events = useBoardEvents(states);
-  const { handleLoadPage, handleOpenAddressedCard, shownBoard } = events;
+  const cardItemStates = useCardItemStates();
+  const events = useBoardEvents(states, cardItemStates);
+  const { handleLoadPage, handleOpenAddressedCard, handleRefreshBoard, shownBoard, cardItem } =
+    events;
+  const router = useRouter();
+  const putInGroup = usePutInGroup(cardItem.handlePutInGroup);
+  const takeOffBoard = useTakeOffBoard(events.handleTakeCardOffBoard);
   const { runningSourceIds, calendarTimeZone, handleStartCard, trackingRevision } = useTracking();
   const { handleReloadAfterTracking, handleClearArchivedHighlight } = events;
   const { highlightedArchivedCardId } = states;
@@ -107,6 +118,9 @@ const BoardPage = () => {
     shownTrackingRevisionRef.current = trackingRevision;
     void handleReloadAfterTracking();
   }, [handleReloadAfterTracking, trackingRevision]);
+
+  useBoardRecheck(shownBoard?.recheckAt ?? null, handleRefreshBoard);
+  useBoardChanged(handleRefreshBoard);
 
   const boardContents = useMemo(
     () => (shownBoard === null ? null : arrangeBoard(shownBoard)),
@@ -213,27 +227,15 @@ const BoardPage = () => {
 
   const { board, lists, properties } = boardContents;
   const now = new Date();
-  const cardCount = shownBoard.cards.length;
   const renameTargetList = lists.find((boardList) => boardList.id === states.renameTargetListId);
   const deleteTargetList = lists.find((boardList) => boardList.id === states.deleteTargetListId);
-  const isOpenCardDetailLoaded = states.openCardDetail?.card.id === states.openCardId;
-  const openCardArchiveRecord = isOpenCardDetailLoaded
-    ? (states.openCardDetail?.archived ?? null)
-    : null;
-  const openCardRecord =
-    shownBoard.cards.find((cardRecord) => cardRecord.id === states.openCardId) ??
-    (openCardArchiveRecord === null ? undefined : states.openCardDetail?.card);
-  const openCardDetail =
-    openCardRecord === undefined
-      ? null
-      : arrangeCardDetail(
-          {
-            card: openCardRecord,
-            notes: isOpenCardDetailLoaded ? (states.openCardDetail?.notes ?? '') : '',
-            linkedTasks: isOpenCardDetailLoaded ? (states.openCardDetail?.linkedTasks ?? []) : [],
-          },
-          shownBoard,
-        );
+  const openItem = openItemOf(shownBoard, cardItemStates.openCardId, cardItemStates.openCardDetail);
+  const openCard = openItem?.card ?? null;
+  const isOpenCardRunning =
+    openCard !== null &&
+    (runningSourceIds.has(openCard.id) ||
+      (openCard.taskId !== null && runningSourceIds.has(openCard.taskId)));
+  const deleteTargetCounts = countCardsByFate(deleteTargetList?.cards ?? []);
   const editingProperty =
     properties.find((property) => property.id === states.editingPropertyId) ?? null;
   const deleteTargetProperty = properties.find(
@@ -242,8 +244,6 @@ const BoardPage = () => {
   const deleteTargetOption = properties
     .flatMap((property) => property.options)
     .find((option) => option.id === states.deleteTargetOptionId);
-  const openCardArchive =
-    openCardArchiveRecord === null ? null : cardArchiveFromRecord(openCardArchiveRecord);
   const deleteTargetArchivedCard = states.archivedCardsPage?.cards.find(
     (archivedCard) => archivedCard.id === states.deleteTargetArchivedCardId,
   );
@@ -301,6 +301,9 @@ const BoardPage = () => {
                 onCancelComposing={events.handleCancelComposingCard}
                 onAddCard={events.handleAddCard}
                 onOpenCard={(cardId) => void events.handleOpenCard(cardId)}
+                onToggleCardDone={(cardId, isDone) =>
+                  void cardItem.handleToggleCardDone(cardId, isDone)
+                }
                 onDropCard={events.handleDropCard}
                 onDropList={events.handleDropList}
                 onRenameList={events.handleStartRenameList}
@@ -349,8 +352,10 @@ const BoardPage = () => {
       <ConfirmDeleteDialog
         dialogId={DELETE_LIST_DIALOG_ID}
         title={`Delete the “${deleteTargetList?.name ?? 'this'}” list?`}
-        description={describeListDeletion(deleteTargetList?.cards.length ?? 0)}
-        confirmLabel="Delete list and cards"
+        description={describeListDeletion(deleteTargetCounts)}
+        confirmLabel={
+          deleteTargetCounts.ownCardCount === 0 ? 'Delete list' : 'Delete list and cards'
+        }
         onConfirm={events.handleConfirmDeleteList}
       />
       <BoardSettingsDialog
@@ -391,14 +396,14 @@ const BoardPage = () => {
       <ConfirmDeleteDialog
         dialogId={DELETE_ARCHIVED_CARD_DIALOG_ID}
         title={`Delete “${deleteTargetArchivedCard?.title ?? 'this archived card'}”?`}
-        description={describeCardDeletion(0)}
-        confirmLabel="Delete card"
+        description={describeItemDeletion(deleteTargetArchivedCard?.kind ?? 'card', 0)}
+        confirmLabel="Delete"
         onConfirm={() => void events.handleConfirmDeleteArchivedCard()}
       />
       <ConfirmDeleteDialog
         dialogId={DELETE_BOARD_DIALOG_ID}
         title={`Delete the “${board.name}” board?`}
-        description={describeBoardDeletion(lists.length, cardCount)}
+        description={describeBoardDeletion(lists.length, countCardsByFate(shownBoard.cards))}
         confirmLabel="Delete board"
         onConfirm={() => void events.handleConfirmDeleteBoard()}
       />
@@ -440,102 +445,65 @@ const BoardPage = () => {
         confirmLabel="Delete option"
         onConfirm={events.handleConfirmDeleteOption}
       />
-      <CardDetailDialog
+      <BoardItemPanel
         dialogId={CARD_DETAIL_DIALOG_ID}
-        board={board}
-        properties={properties}
-        cardDetail={openCardDetail}
-        areDetailsLoading={!isOpenCardDetailLoaded}
-        detailsLoadError={isOpenCardDetailLoaded ? null : states.cardLoadError}
-        onRetryDetails={events.handleRetryCard}
-        moveCardDialogId={MOVE_CARD_DIALOG_ID}
-        deleteCardDialogId={DELETE_CARD_DIALOG_ID}
-        now={now}
-        onRenameCard={(cardId, cardTitle) =>
-          events.handleRenameCard(cardId, cardTitle, runningSourceIds.has(cardId))
-        }
-        onEnterValue={events.handleEnterCardValue}
-        onChangeDue={events.handleChangeCardDue}
-        onSaveNotes={events.handleSaveCardNotes}
-        onOpenMoveCard={events.handleOpenMoveCard}
-        isCardRunning={openCardDetail !== null && runningSourceIds.has(openCardDetail.card.id)}
-        runningListId={RUNNING_LIST_ID}
-        onStartCard={handleStartCard}
-        renameEventsDialogId={RENAME_CARD_EVENTS_DIALOG_ID}
-        renameRequest={states.pendingCardRename?.renameRequest ?? null}
-        titleResetCount={states.cardRenameCancelCount}
-        onAnswerRename={events.handleAnswerCardRename}
-        cardArchive={openCardArchive}
-        calendarTimeZone={calendarTimeZone}
-        onSetArchived={(cardId, isArchived) =>
-          void events.handleSetCardArchived(cardId, isArchived)
-        }
-        workflowSection={
-          openCardDetail === null ? null : (
-            <CardWorkflowSection
-              key={`workflow-${openCardDetail.card.id}`}
-              triggers={states.openCardTriggers}
-              lists={lists}
-              onChangeTrigger={(triggerKind, listId) =>
-                void events.handleChangeTrigger(triggerKind, listId)
-              }
-            />
-          )
-        }
-        historySection={
-          openCardDetail === null ? null : (
-            <CardHistorySection
-              key={`history-${openCardDetail.card.id}`}
-              historyPage={states.cardHistoryPage}
-              calendarTimeZone={calendarTimeZone}
-              onLoadHistory={(olderThanMoveId) => void events.handleLoadHistory(olderThanMoveId)}
-            />
-          )
-        }
-        scheduleSection={
-          openCardDetail === null ? null : (
-            <CardScheduleSection
-              key={openCardDetail.card.id}
-              formDialogId={SCHEDULE_FORM_DIALOG_ID}
-              cardTitle={openCardDetail.card.title}
-              schedules={states.openCardSchedules}
-              runsPages={states.scheduleRunsPages}
-              lists={lists}
-              categories={states.scheduleCategories ?? []}
-              calendarTimeZone={calendarTimeZone}
-              now={now}
-              isSubmitting={states.submittingDialogId === SCHEDULE_FORM_DIALOG_ID}
-              onSubmitSchedule={(scheduleId, submitEvent) =>
-                void events.handleSubmitSchedule(scheduleId, submitEvent)
-              }
-              onSetPaused={(scheduleId, isPaused) =>
-                void events.handleSetSchedulePaused(scheduleId, isPaused)
-              }
-              onRunNow={(scheduleId) => void events.handleRunScheduleNow(scheduleId)}
-              onDelete={(scheduleId) => void events.handleDeleteSchedule(scheduleId)}
-              onLoadRuns={(scheduleId, olderThan) =>
-                void events.handleLoadScheduleRuns(scheduleId, olderThan)
-              }
-            />
-          )
-        }
-      />
-      <MoveCardDialog
-        key={states.openCardId ?? 'none'}
-        dialogId={MOVE_CARD_DIALOG_ID}
-        card={openCardDetail?.card ?? null}
+        openItem={openItem}
+        boardName={board.name}
         lists={lists}
-        chosenListId={states.moveDialogListId}
-        onChooseList={events.handleChooseMoveList}
-        onSubmit={events.handleSubmitMoveCard}
-      />
-      <ConfirmDeleteDialog
-        dialogId={DELETE_CARD_DIALOG_ID}
-        title={`Delete “${openCardDetail?.card.title ?? 'this card'}”?`}
-        description={describeCardDeletion(openCardDetail?.card.linkedTaskCount ?? 0)}
-        confirmLabel="Delete card"
-        onConfirm={events.handleConfirmDeleteCard}
-      />
+        properties={properties}
+        states={cardItemStates}
+        events={cardItem}
+        isRunning={isOpenCardRunning}
+        calendarTimeZone={calendarTimeZone}
+        now={now}
+        onClose={events.handleCloseCard}
+        onRename={(cardId, cardTitle) =>
+          events.handleRenameCard(cardId, cardTitle, isOpenCardRunning)
+        }
+        onChangeDue={(cardId, dueDate, dueTime) =>
+          void events.handleChangeCardDue(cardId, dueDate, dueTime)
+        }
+        onStart={handleStartCard}
+        onOpenMove={() => {
+          events.handleOpenMoveCard();
+          showPopover(MOVE_CARD_DIALOG_ID);
+        }}
+        onTakeOffBoard={(cardId) => void takeOffBoard.handleTakeOffBoard(cardId)}
+        onPutInGroup={putInGroup.handleOpenPutInGroup}
+        onSetArchived={(cardId, isArchived) =>
+          void events.handleSetOpenCardArchived(cardId, isArchived)
+        }
+        onOpenDelete={() => showPopover(DELETE_CARD_DIALOG_ID)}
+        onOpenStep={(stepPath) => router.push(stepPath)}
+        onItemChanged={() => void handleRefreshBoard()}
+      >
+        <RenameEventsDialog
+          id={RENAME_CARD_EVENTS_DIALOG_ID}
+          renameRequest={states.pendingCardRename?.renameRequest ?? null}
+          onAnswer={events.handleAnswerCardRename}
+        />
+        <PutInGroupDialog cardTitle={openCard?.title ?? 'this card'} putInGroup={putInGroup} />
+        <TakeOffBoardDialog takeOffBoard={takeOffBoard} />
+        <MoveCardDialog
+          key={cardItemStates.openCardId ?? 'none'}
+          dialogId={MOVE_CARD_DIALOG_ID}
+          card={openCard}
+          lists={lists}
+          chosenListId={states.moveDialogListId}
+          onChooseList={events.handleChooseMoveList}
+          onSubmit={events.handleSubmitMoveCard}
+        />
+        <ConfirmDeleteDialog
+          dialogId={DELETE_CARD_DIALOG_ID}
+          title={`Delete “${openCard?.title ?? 'this card'}”?`}
+          description={describeItemDeletion(
+            openCard?.kind ?? 'card',
+            openCard?.linkedTaskCount ?? 0,
+          )}
+          confirmLabel="Delete"
+          onConfirm={events.handleConfirmDeleteCard}
+        />
+      </BoardItemPanel>
     </div>
   );
 };

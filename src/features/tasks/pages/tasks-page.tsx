@@ -12,7 +12,12 @@ import JUMP_HIGHLIGHT_MILLIS from '@/core/jump-highlight';
 import hidePopover, { showPopover } from '@/core/popover';
 import useTasksChanged from '@/core/tasks-changed';
 import useMediaQuery, { COMPUTER_WIDTH_QUERY } from '@/core/use-media-query';
-import { partsInZone } from '@/core/zoned-time';
+import { partsInZone, wallClockInZone } from '@/core/zoned-time';
+import PutOnBoardDialog from '@/features/items/components/put-on-board-dialog';
+import TakeOffBoardDialog from '@/features/items/components/take-off-board-dialog';
+import TaskItemPanel from '@/features/items/components/task-item-panel';
+import usePutOnBoard from '@/features/items/events/use-put-on-board';
+import useTakeOffBoard from '@/features/items/events/use-take-off-board';
 import AllDoneState from '@/features/tasks/components/all-done-state';
 import DeleteGroupDialog from '@/features/tasks/components/delete-group-dialog';
 import EmptyGroupState from '@/features/tasks/components/empty-group-state';
@@ -23,7 +28,6 @@ import MoveTaskDialog from '@/features/tasks/components/move-task-dialog';
 import NewTaskField from '@/features/tasks/components/new-task-field';
 import NoGroupsState from '@/features/tasks/components/no-groups-state';
 import TaskActionsMenu from '@/features/tasks/components/task-actions-menu';
-import TaskDetailsPanel from '@/features/tasks/components/task-details-panel';
 import TaskGroupList from '@/features/tasks/components/task-group-list';
 import TaskGroupSwitcher from '@/features/tasks/components/task-group-switcher';
 import { taskRowId } from '@/features/tasks/components/task-row';
@@ -66,6 +70,9 @@ const TasksPage = () => {
   const { now } = states;
   const todayDate = partsInZone(now, calendarTimeZone).calendarDate;
   const { handleApplyFinishedGroupTasks, handleRefreshTimetables } = events;
+
+  const putOnBoard = usePutOnBoard(events.handleItemPlaced);
+  const takeOffBoard = useTakeOffBoard((cardId) => void events.handleTakeOffBoard(cardId));
 
   useTimetableRefresh(states.taskGroups, now, handleRefreshTimetables);
   useTasksChanged(handleRefreshTimetables);
@@ -155,6 +162,8 @@ const TasksPage = () => {
   const childRecordsOf = (parentId: string | null) =>
     (shownGroupTasks?.tasks ?? []).filter((taskRecord) => taskRecord.parentId === parentId);
   const actionsTargetRecord = findRecord(states.actionsTargetTaskId);
+  const taskActionsCard = actionsTargetRecord?.card ?? null;
+  const groupActionsCard = actionsTargetGroup?.card ?? null;
   const movingRecord = findRecord(states.movingTaskId);
   const detailsRecord = findRecord(states.detailsTaskId);
   const isLastInList = (parentId: string | null, position: number) =>
@@ -232,6 +241,8 @@ const TasksPage = () => {
           groupTasks={shownGroupTasks}
           isLoading={isGroupLoading}
           availabilityNote={selectedGroupAvailability}
+          now={now}
+          todayDate={todayDate}
           actionsMenuId={GROUP_ACTIONS_MENU_ID}
           taskView={states.taskView}
           onChooseTaskView={events.handleChooseTaskView}
@@ -272,6 +283,7 @@ const TasksPage = () => {
                 tasks={taskTree}
                 addingSubtaskToId={states.addingSubtaskToId}
                 todayDate={todayDate}
+                currentWallClock={wallClockInZone(now, calendarTimeZone)}
                 runningListId={RUNNING_LIST_ID}
                 actionsMenuId={TASK_ACTIONS_MENU_ID}
                 highlightedTaskId={states.highlightedTaskId}
@@ -292,17 +304,15 @@ const TasksPage = () => {
           </section>
         )}
       </div>
-      {detailsRecord === null ? null : (
-        <TaskDetailsPanel
+      {detailsRecord === null || shownGroupTasks === null ? null : (
+        <TaskItemPanel
           task={detailsRecord}
+          groupTasks={shownGroupTasks}
           isRunning={runningSourceIds.has(detailsRecord.id)}
-          isFirstInList={detailsRecord.position === 0}
           isLastInList={isLastInList(detailsRecord.parentId, detailsRecord.position)}
-          subtaskCount={childRecordsOf(detailsRecord.id).length}
-          doneSubtaskCount={
-            childRecordsOf(detailsRecord.id).filter((taskRecord) => taskRecord.isDone).length
-          }
           saveError={states.detailsError}
+          calendarTimeZone={calendarTimeZone}
+          now={now}
           onClose={events.handleCloseTaskDetails}
           onSaveName={(taskId, enteredName) =>
             events.handleSaveTaskName(taskId, enteredName, runningSourceIds.has(taskId))
@@ -312,10 +322,16 @@ const TasksPage = () => {
           onSavePlanBetween={events.handleSavePlanBetween}
           onToggleDone={events.handleToggleTaskDone}
           onStart={handleStartTask}
-          onAddSubtask={events.handleStartAddingSubtask}
+          onAddStep={events.handleAddTask}
+          onOpenStep={events.handleOpenTaskDetails}
           onMoveBy={events.handleMoveTaskBy}
           onMoveTo={events.handleOpenMoveDialog}
+          onPutOnBoard={({ id, name }) =>
+            putOnBoard.handleOpenPutOnBoard({ kind: 'task', id, name })
+          }
+          onTakeOffBoard={(cardId) => void takeOffBoard.handleTakeOffBoard(cardId)}
           onDelete={events.handleDeleteTask}
+          onItemChanged={events.handleItemPlaced}
         />
       )}
       <RenameEventsDialog
@@ -338,6 +354,26 @@ const TasksPage = () => {
           hidePopover(GROUP_ACTIONS_MENU_ID);
           if (actionsTargetGroup !== null) events.handleShowGroup(actionsTargetGroup.id);
         }}
+        onPutOnBoard={
+          actionsTargetGroup === null || actionsTargetGroup.card !== null
+            ? null
+            : () => {
+                hidePopover(GROUP_ACTIONS_MENU_ID);
+                putOnBoard.handleOpenPutOnBoard({
+                  kind: 'group',
+                  id: actionsTargetGroup.id,
+                  name: actionsTargetGroup.name,
+                });
+              }
+        }
+        onTakeOffBoard={
+          groupActionsCard === null || groupActionsCard.isArchived
+            ? null
+            : () => {
+                hidePopover(GROUP_ACTIONS_MENU_ID);
+                void takeOffBoard.handleTakeOffBoard(groupActionsCard.id);
+              }
+        }
         onDelete={() => {
           hidePopover(GROUP_ACTIONS_MENU_ID);
           showPopover(DELETE_GROUP_DIALOG_ID);
@@ -362,6 +398,28 @@ const TasksPage = () => {
         onMoveTo={() => {
           if (actionsTargetRecord !== null) events.handleOpenMoveDialog(actionsTargetRecord.id);
         }}
+        onPutOnBoard={
+          actionsTargetRecord === null ||
+          actionsTargetRecord.parentId !== null ||
+          actionsTargetRecord.card !== null
+            ? null
+            : () => {
+                hidePopover(TASK_ACTIONS_MENU_ID);
+                putOnBoard.handleOpenPutOnBoard({
+                  kind: 'task',
+                  id: actionsTargetRecord.id,
+                  name: actionsTargetRecord.name,
+                });
+              }
+        }
+        onTakeOffBoard={
+          taskActionsCard === null || taskActionsCard.isArchived
+            ? null
+            : () => {
+                hidePopover(TASK_ACTIONS_MENU_ID);
+                void takeOffBoard.handleTakeOffBoard(taskActionsCard.id);
+              }
+        }
         onDelete={() => {
           if (actionsTargetRecord !== null) events.handleDeleteTask(actionsTargetRecord.id);
         }}
@@ -383,6 +441,8 @@ const TasksPage = () => {
         onChooseTaskGroup={(taskGroupId) => void events.handleChooseMoveGroup(taskGroupId)}
         onSubmit={events.handleSubmitMove}
       />
+      <PutOnBoardDialog putOnBoard={putOnBoard} />
+      <TakeOffBoardDialog takeOffBoard={takeOffBoard} />
       {newGroupDialog}
       {importGroupDialog}
       <GroupFormDialog

@@ -9,17 +9,23 @@ type PendingDelete = {
   undo: () => void;
 };
 
-const describeDelete = (taskName: string, subtaskCount: number) => {
-  if (subtaskCount === 0) return `Deleted “${taskName}”`;
-  if (subtaskCount === 1) return `Deleted “${taskName}” and its subtask`;
-  return `Deleted “${taskName}” and its ${subtaskCount} subtasks`;
+const describeDelete = (taskName: string, subtaskCount: number, hasCard: boolean) => {
+  const deletedParts = [
+    ...(subtaskCount === 0
+      ? []
+      : [subtaskCount === 1 ? 'its subtask' : `its ${subtaskCount} subtasks`]),
+    ...(hasCard ? ['its card'] : []),
+  ];
+  return deletedParts.length === 0
+    ? `Deleted “${taskName}”`
+    : `Deleted “${taskName}” and ${deletedParts.join(' and ')}`;
 };
 
 const usePendingDeletes = () => {
   const pendingDeletesRef = useRef(new Map<string, PendingDelete>());
 
   const waitForUndo = useCallback(
-    (taskId: string, taskName: string, subtaskCount: number) =>
+    (taskId: string, taskName: string, subtaskCount: number, hasCard: boolean) =>
       new Promise<boolean>((resolve, reject) => {
         const toastId = `delete-${taskId}`;
         const settle = () => {
@@ -39,7 +45,7 @@ const usePendingDeletes = () => {
         };
         const sendTimerId = window.setTimeout(() => pendingDelete.send(false), DELETE_UNDO_MILLIS);
         pendingDeletesRef.current.set(taskId, pendingDelete);
-        toast(describeDelete(taskName, subtaskCount), {
+        toast(describeDelete(taskName, subtaskCount, hasCard), {
           id: toastId,
           duration: Infinity,
           action: { label: 'Undo', onClick: pendingDelete.undo },

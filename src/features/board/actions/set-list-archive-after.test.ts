@@ -12,6 +12,7 @@ const boardRecord: BoardRecord = {
   lists: [{ id: 'l1', name: 'Done', position: 0, archiveAfter: '1w 3d', ...NO_LIST_AUTOMATIONS }],
   cards: [],
   properties: [],
+  recheckAt: null,
 };
 
 test('sends a trimmed length, or null for an empty box, and answers the board', async () => {

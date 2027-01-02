@@ -1,12 +1,15 @@
 import { ArrowDown, CalendarDays, Clock, Flag, KanbanSquare } from 'lucide-react';
 import Link from 'next/link';
 import joinClassNames from '@/core/class-names';
+import { ARCHIVED_PLACE_NAME } from '@/features/tasks/entities/describe-group-card';
 import type Task from '@/features/tasks/entities/task';
+import { taskCardPath } from '@/features/tasks/entities/task-card';
 import { formatDue, formatPlanBetween, isDuePast } from '@/features/tasks/entities/task-planning';
 
 type TaskRowDetailsProps = {
   task: Task;
   todayDate: string;
+  currentWallClock: string;
 };
 
 const detailClassName = 'inline-flex min-w-0 items-center gap-1 [&_svg]:size-3 [&_svg]:shrink-0';
@@ -14,8 +17,8 @@ const detailClassName = 'inline-flex min-w-0 items-center gap-1 [&_svg]:size-3 [
 export const hasRowDetails = ({ due, planBetween, priority, card }: Task) =>
   due !== null || planBetween !== null || priority !== 'normal' || card !== null;
 
-const TaskRowDetails = ({ task, todayDate }: TaskRowDetailsProps) => {
-  const isOverdue = task.due !== null && !task.isDone && isDuePast(task.due, todayDate);
+const TaskRowDetails = ({ task, todayDate, currentWallClock }: TaskRowDetailsProps) => {
+  const isOverdue = task.due !== null && !task.isDone && isDuePast(task.due, currentWallClock);
 
   return (
     <p
@@ -55,15 +58,15 @@ const TaskRowDetails = ({ task, todayDate }: TaskRowDetailsProps) => {
       )}
       {task.card === null ? null : (
         <Link
-          href={`/board?board=${task.card.boardId}&card=${task.card.id}`}
-          aria-label={`Card: ${task.card.title}`}
+          href={taskCardPath(task.card)}
+          aria-label={`On the board: ${task.card.listName ?? ARCHIVED_PLACE_NAME}`}
           className={joinClassNames(
             detailClassName,
             'relative z-10 max-w-full rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-4 focus-visible:ring-primary/25 focus-visible:outline-none pointer-coarse:pointer-events-none',
           )}
         >
           <KanbanSquare aria-hidden="true" />
-          <span className="truncate">{task.card.title}</span>
+          <span className="truncate">{task.card.listName ?? ARCHIVED_PLACE_NAME}</span>
         </Link>
       )}
     </p>

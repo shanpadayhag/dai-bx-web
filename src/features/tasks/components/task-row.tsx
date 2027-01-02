@@ -33,6 +33,7 @@ export type TaskRowCallbacks = {
   highlightedTaskId: string | null;
   detailsTaskId: string | null;
   todayDate: string;
+  currentWallClock: string;
 };
 
 type TaskRowProps = TaskRowCallbacks & {
@@ -58,6 +59,7 @@ const TaskRow = ({
   highlightedTaskId,
   detailsTaskId,
   todayDate,
+  currentWallClock,
 }: TaskRowProps) => {
   const [dropPlacement, setDropPlacement] = useState<DropPlacement | null>(null);
   const handleTaskNameKey = useTaskListKeys({ onToggleTaskExpanded, onStartTask });
@@ -172,7 +174,7 @@ const TaskRow = ({
         </button>
         {hasDetails ? (
           <div className="px-1">
-            <TaskRowDetails task={task} todayDate={todayDate} />
+            <TaskRowDetails task={task} todayDate={todayDate} currentWallClock={currentWallClock} />
           </div>
         ) : null}
       </div>

@@ -25,6 +25,8 @@ export type LocalBoardChange =
     }
   | { kind: 'moveCard'; cardId: string; listId: string; position: number }
   | { kind: 'deleteCard'; cardId: string }
+  | { kind: 'setCardDone'; cardId: string; isDone: boolean }
+  | { kind: 'setCardSteps'; cardId: string; stepCount: number; doneStepCount: number }
   | { kind: 'setValue'; cardId: string; cardValue: CardPropertyValue }
   | { kind: 'clearValue'; cardId: string; propertyId: string }
   | { kind: 'addProperty'; propertyRecord: BoardPropertyRecord }
@@ -247,6 +249,33 @@ export const applyBoardChange = (
         ),
       };
     }
+    case 'setCardDone':
+      return changeCards(boardRecord, (cardRecord) =>
+        cardRecord.id === localChange.cardId
+          ? {
+              ...cardRecord,
+              isDone: localChange.isDone,
+              doneLinkedTaskCount: localChange.isDone
+                ? cardRecord.linkedTaskCount
+                : cardRecord.doneLinkedTaskCount,
+            }
+          : cardRecord,
+      );
+    case 'setCardSteps':
+      return changeCards(boardRecord, (cardRecord) => {
+        if (cardRecord.id !== localChange.cardId) return cardRecord;
+        const { stepCount, doneStepCount } = localChange;
+        const areStepsDone = doneStepCount === stepCount;
+        return {
+          ...cardRecord,
+          linkedTaskCount: stepCount,
+          doneLinkedTaskCount: doneStepCount,
+          isDone:
+            cardRecord.kind === 'group'
+              ? stepCount > 0 && areStepsDone
+              : cardRecord.isDone && areStepsDone,
+        };
+      });
     case 'setValue':
       return setCardValue(boardRecord, localChange.cardId, localChange.cardValue);
     case 'clearValue':

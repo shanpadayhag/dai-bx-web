@@ -29,6 +29,7 @@ const fullResults: SearchResultsRecord = {
         groupName: 'Work',
         groupHidden: false,
         parentNames: ['Launch'],
+        listName: null,
         done: false,
         running: false,
       },
@@ -36,7 +37,9 @@ const fullResults: SearchResultsRecord = {
     hasMore: false,
   },
   groups: {
-    items: [{ id: 'group-planning', name: 'Planning', openTaskCount: 3, hidden: true }],
+    items: [
+      { id: 'group-planning', name: 'Planning', openTaskCount: 3, hidden: true, listName: null },
+    ],
     hasMore: false,
   },
   cards: {
@@ -47,6 +50,7 @@ const fullResults: SearchResultsRecord = {
         boardId: 'board-1',
         boardName: 'Personal',
         listName: 'Doing',
+        groupName: null,
         archived: false,
         running: false,
         snippet: null,

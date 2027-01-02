@@ -1,6 +1,7 @@
-import { AlarmClock, CalendarClock, ListChecks } from 'lucide-react';
+import { AlarmClock, CalendarClock, FolderOpen, ListChecks } from 'lucide-react';
 import { useState } from 'react';
 import joinClassNames from '@/core/class-names';
+import CompletionCircle from '@/core/components/atoms/completion-circle';
 import {
   DRAGGED_CARD_DATA_TYPE,
   isDragCarrying,
@@ -21,6 +22,7 @@ type BoardCardTileProps = {
   now: Date;
   calendarTimeZone: string;
   onOpenCard: (cardId: string) => void;
+  onToggleDone: (cardId: string, isDone: boolean) => void;
   onDropCard: (draggedCardId: string) => void;
 };
 
@@ -31,12 +33,15 @@ const BoardCardTile = ({
   now,
   calendarTimeZone,
   onOpenCard,
+  onToggleDone,
   onDropCard,
 }: BoardCardTileProps) => {
   const [isDropTarget, setIsDropTarget] = useState(false);
   const chosenOptions = findChosenOptions(properties, card.values);
   const cardDue = card.dueDate === null ? null : { dueDate: card.dueDate, dueTime: card.dueTime };
-  const isOverdue = cardDue !== null && isCardDueOverdue(cardDue, now);
+  const isOverdue = cardDue !== null && !card.isDone && isCardDueOverdue(cardDue, now);
+  const isTask = card.kind === 'task';
+  const groupName = isTask ? card.groupName : null;
   const hasLinkedTasks = card.linkedTaskCount > 0;
   const { nextMove } = card;
   const nextMoveMoment =
@@ -44,11 +49,8 @@ const BoardCardTile = ({
   const areLinkedTasksDone = hasLinkedTasks && card.doneLinkedTaskCount === card.linkedTaskCount;
 
   return (
-    <button
-      type="button"
+    <div
       draggable={!isPending}
-      aria-disabled={isPending}
-      onClick={() => onOpenCard(card.id)}
       onDragStart={(dragEvent) => {
         dragEvent.dataTransfer.setData(DRAGGED_CARD_DATA_TYPE, card.id);
         dragEvent.dataTransfer.effectAllowed = 'move';
@@ -72,69 +74,102 @@ const BoardCardTile = ({
         onDropCard(draggedCardId);
       }}
       className={joinClassNames(
-        'group/tile relative grid w-full cursor-pointer gap-2 rounded-xl border border-border bg-background p-3 text-left shadow-soft transition-[border-color,box-shadow,opacity] duration-150 hover:border-border-strong hover:shadow-lift focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/15 focus-visible:outline-none active:cursor-grabbing',
-        isPending && 'cursor-default opacity-60',
+        'group/tile relative flex items-start rounded-xl border border-border bg-background shadow-soft transition-[border-color,box-shadow,opacity] duration-150 hover:border-border-strong hover:shadow-lift active:cursor-grabbing',
+        isPending && 'opacity-60',
         isDropTarget &&
           'before:absolute before:inset-x-1 before:-top-[5px] before:h-0.5 before:rounded-full before:bg-primary',
       )}
     >
-      {chosenOptions.length > 0 ? (
-        <span className="flex flex-wrap gap-1">
-          {chosenOptions.map((chosenOption) => (
-            <OptionChip
-              key={chosenOption.option.id}
-              propertyName={chosenOption.propertyName}
-              option={chosenOption.option}
-            />
-          ))}
-        </span>
+      {isTask ? (
+        <CompletionCircle
+          isDone={card.isDone}
+          label={`Mark ${card.title} as done`}
+          className="mt-1 ml-1 pointer-coarse:mt-0 pointer-coarse:ml-0"
+          onToggle={() => onToggleDone(card.id, !card.isDone)}
+        />
       ) : null}
-      <span className="text-sm leading-snug font-medium text-pretty text-foreground">
-        {card.title}
-      </span>
-      {cardDue !== null || hasLinkedTasks || nextMove !== null ? (
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground [&_svg]:size-3.5">
-          {cardDue !== null ? (
-            <span
-              className={joinClassNames(
-                'inline-flex items-center gap-1 tabular-nums',
-                isOverdue && 'rounded-md bg-danger-soft px-1.5 py-0.5 font-medium text-danger',
-              )}
-            >
-              <CalendarClock />
-              {isOverdue ? <span className="sr-only">Overdue: </span> : null}
-              {formatCardDue(cardDue, now)}
-            </span>
-          ) : null}
-          {hasLinkedTasks ? (
-            <span
-              className={joinClassNames(
-                'inline-flex items-center gap-1 tabular-nums',
-                areLinkedTasksDone && 'text-success',
-              )}
-            >
-              <ListChecks />
-              <span className="sr-only">Tasks done: </span>
-              {card.doneLinkedTaskCount}/{card.linkedTaskCount}
-            </span>
-          ) : null}
-          {nextMove === null ? null : (
-            <span className="inline-flex items-center gap-1 tabular-nums">
-              <AlarmClock aria-hidden="true" />
-              <span className="sr-only">
-                Moves to {nextMove.listName} {nextMoveMoment}
-              </span>
-              <span
-                aria-hidden="true"
-                className="hidden group-hover/tile:inline group-focus-visible/tile:inline [@media(hover:none)]:inline"
-              >
-                {nextMoveLabel(nextMove, now, calendarTimeZone)}
-              </span>
-            </span>
+      <button
+        type="button"
+        aria-disabled={isPending}
+        onClick={() => onOpenCard(card.id)}
+        className={joinClassNames(
+          'grid min-w-0 flex-1 cursor-pointer gap-2 rounded-xl p-3 text-left focus-visible:ring-4 focus-visible:ring-primary/25 focus-visible:outline-none',
+          isTask && 'pl-1 pointer-coarse:pl-0',
+          isPending && 'cursor-default',
+        )}
+      >
+        {chosenOptions.length > 0 ? (
+          <span className="flex flex-wrap gap-1">
+            {chosenOptions.map((chosenOption) => (
+              <OptionChip
+                key={chosenOption.option.id}
+                propertyName={chosenOption.propertyName}
+                option={chosenOption.option}
+              />
+            ))}
+          </span>
+        ) : null}
+        <span
+          className={joinClassNames(
+            'text-sm leading-snug font-medium text-pretty wrap-anywhere',
+            card.isDone
+              ? 'text-muted-foreground line-through decoration-border-strong'
+              : 'text-foreground',
           )}
+        >
+          {card.title}
         </span>
-      ) : null}
-    </button>
+        {cardDue !== null || hasLinkedTasks || nextMove !== null || groupName !== null ? (
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground [&_svg]:size-3.5">
+            {cardDue !== null ? (
+              <span
+                className={joinClassNames(
+                  'inline-flex items-center gap-1 tabular-nums',
+                  isOverdue && 'rounded-md bg-danger-soft px-1.5 py-0.5 font-medium text-danger',
+                )}
+              >
+                <CalendarClock />
+                {isOverdue ? <span className="sr-only">Overdue: </span> : null}
+                {formatCardDue(cardDue, now)}
+              </span>
+            ) : null}
+            {hasLinkedTasks ? (
+              <span
+                className={joinClassNames(
+                  'inline-flex items-center gap-1 tabular-nums',
+                  areLinkedTasksDone && 'text-success',
+                )}
+              >
+                <ListChecks />
+                <span className="sr-only">Tasks done: </span>
+                {card.doneLinkedTaskCount}/{card.linkedTaskCount}
+              </span>
+            ) : null}
+            {groupName === null ? null : (
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <FolderOpen aria-hidden="true" className="shrink-0" />
+                <span className="sr-only">Group: </span>
+                <span className="truncate">{groupName}</span>
+              </span>
+            )}
+            {nextMove === null ? null : (
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <AlarmClock aria-hidden="true" />
+                <span className="sr-only">
+                  Moves to {nextMove.listName} {nextMoveMoment}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="hidden group-hover/tile:inline group-has-focus-visible/tile:inline [@media(hover:none)]:inline"
+                >
+                  {nextMoveLabel(nextMove, now, calendarTimeZone)}
+                </span>
+              </span>
+            )}
+          </span>
+        ) : null}
+      </button>
+    </div>
   );
 };
 

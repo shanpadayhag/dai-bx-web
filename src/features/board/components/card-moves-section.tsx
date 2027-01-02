@@ -14,7 +14,7 @@ import {
 const DONT_MOVE_VALUE = '';
 const DELETED_COLUMN_VALUE = 'deleted-column';
 
-type CardWorkflowSectionProps = {
+type CardMovesSectionProps = {
   triggers: CardTriggers | null;
   lists: readonly BoardList[];
   onChangeTrigger: (triggerKind: CardTriggerKind, listId: string | null) => void;
@@ -37,7 +37,7 @@ type TriggerRowProps = {
   triggerTarget: CardTriggerTarget | null;
   lists: readonly BoardList[];
   isLoading: boolean;
-  onChangeTrigger: CardWorkflowSectionProps['onChangeTrigger'];
+  onChangeTrigger: CardMovesSectionProps['onChangeTrigger'];
 };
 
 const TriggerRow = ({
@@ -52,7 +52,7 @@ const TriggerRow = ({
   const selectId = `card-trigger-${kind}`;
   const isFlagged = isTriggerFlagged(triggerTarget);
   return (
-    <div className="grid gap-1.5 sm:grid-cols-[minmax(0,10.5rem)_minmax(0,1fr)] sm:items-center sm:gap-3">
+    <div className="grid gap-1.5 @md:grid-cols-[minmax(0,10.5rem)_minmax(0,1fr)] @md:items-center @md:gap-3">
       <label
         htmlFor={isLoading ? undefined : selectId}
         className="flex items-center gap-1.5 text-[13px] text-muted-foreground [&_svg]:size-3.5"
@@ -74,7 +74,7 @@ const TriggerRow = ({
               const chosenValue = changeEvent.currentTarget.value;
               onChangeTrigger(kind, chosenValue === DONT_MOVE_VALUE ? null : chosenValue);
             }}
-            className="h-9 aria-invalid:border-warning"
+            className="h-9 aria-invalid:border-warning pointer-coarse:h-11"
           >
             <option value={DONT_MOVE_VALUE}>Don’t move</option>
             {isFlagged ? (
@@ -103,18 +103,18 @@ const TriggerRow = ({
   );
 };
 
-const CardWorkflowSection = ({ triggers, lists, onChangeTrigger }: CardWorkflowSectionProps) => (
-  <section className="grid gap-3" aria-labelledby="card-workflow-heading">
+const CardMovesSection = ({ triggers, lists, onChangeTrigger }: CardMovesSectionProps) => (
+  <section className="grid gap-3" aria-labelledby="card-moves-heading">
     <div className="grid gap-0.5">
-      <h3 id="card-workflow-heading" className="text-[13px] font-semibold text-foreground">
-        Workflow
+      <h3 id="card-moves-heading" className="text-[13px] font-semibold text-foreground">
+        Moves
       </h3>
       <p className="text-xs text-muted-foreground">
-        Moves this card by itself when work on it starts, and when its last task is done.
+        Moves this card by itself when work on it starts, and when it’s done.
       </p>
     </div>
     {triggers === null ? (
-      <LoadingStatus label="Loading workflow" className="grid gap-3 sm:gap-2">
+      <LoadingStatus label="Loading moves" className="grid gap-3 sm:gap-2">
         {TRIGGER_ROWS.map((triggerRow) => (
           <TriggerRow
             key={triggerRow.kind}
@@ -147,4 +147,4 @@ const CardWorkflowSection = ({ triggers, lists, onChangeTrigger }: CardWorkflowS
   </section>
 );
 
-export default CardWorkflowSection;
+export default CardMovesSection;

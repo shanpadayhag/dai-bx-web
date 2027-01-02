@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import type BoardRecord from '@/features/board/entities/board-record';
 import type { BoardCardRecord } from '@/features/board/entities/board-record';
+import { CARD_ON_ITS_OWN } from '@/features/board/entities/card-item';
 import { applyBoardChange } from '@/features/board/entities/board-record-changes';
 import BoardPropertyKind from '@/features/board/enums/board-property-kind';
 import { NO_LIST_AUTOMATIONS } from '@/features/board/entities/list-automations';
 
 const cardRecord = (id: string, listId: string, position: number): BoardCardRecord => ({
+  ...CARD_ON_ITS_OWN,
   id,
   listId,
   position,
@@ -40,6 +42,7 @@ const boardRecord: BoardRecord = {
       values: [{ propertyId: 'size', optionId: 'large' }],
     },
   ],
+  recheckAt: null,
   properties: [
     {
       id: 'size',

@@ -46,6 +46,7 @@ export const taskGroup = (
   hidden: false,
   shows: null,
   unchecks: null,
+  card: null,
   timetable: ALWAYS_DUE_TIMETABLE,
   ...overrides,
 });

@@ -13,6 +13,7 @@ const boardRecord = (boardName: string): BoardRecord => ({
   lists: [],
   cards: [],
   properties: [],
+  recheckAt: null,
 });
 
 describe('optimistic board', () => {

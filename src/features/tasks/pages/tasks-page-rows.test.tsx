@@ -49,20 +49,28 @@ const answerTicks = () => {
 };
 
 describe('a row’s details', () => {
-  test('come in order: due date, plan window, priority, card', async () => {
+  test('come in order: due date, plan window, priority, column', async () => {
     backendState.tasksByGroupId['group-today'] = [
       taskRecord('task-plan', 'Plan the backend', null, 0, {
         due: { date: '2020-01-06', time: '18:00' },
         planBetween: { start: '13:00', end: '17:00' },
         priority: 'high',
-        card: { id: 'card-plan', title: 'Plan the week', boardId: 'board-personal' },
+        card: {
+          id: 'card-plan',
+          title: 'Plan the week',
+          boardId: 'board-personal',
+          boardName: 'Personal',
+          listId: 'list-monday',
+          listName: 'Monday',
+          isArchived: false,
+        },
       }),
     ];
     await openTasksPage();
 
     const rowDetails = taskRow('Plan the backend').querySelector('[data-row-details]');
     expect(rowDetails).toHaveTextContent(
-      /^Due Overdue · .*6:00 PM.*Plan between 1:00 – 5:00 PM.*High priority.*Plan the week$/,
+      /^Due Overdue · .*6:00 PM.*Plan between 1:00 – 5:00 PM.*High priority.*Monday$/,
     );
   });
 

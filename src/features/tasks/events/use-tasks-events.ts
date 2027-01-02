@@ -2,6 +2,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, type FormEvent } from 'react';
 import { ApiError } from '@/core/api/api-error';
 import AppError from '@/core/app-error';
+import { announceBoardChanged } from '@/core/board-changed';
 import readFormText, { readFormRepeatRule } from '@/core/form-text';
 import hidePopover, { showPopover } from '@/core/popover';
 import { trackedEventCountOf, type RenameEventsAnswer } from '@/core/rename-events';
@@ -12,19 +13,24 @@ import useAfterPress from '@/core/use-after-press';
 import DeleteUndone from '@/features/tasks/entities/delete-undone';
 import addTask from '@/features/tasks/actions/add-task';
 import createTaskGroup, { type GroupFormEntry } from '@/features/tasks/actions/create-task-group';
+import takeCardOffBoard from '@/features/board/actions/take-card-off-board';
 import deleteTask from '@/features/tasks/actions/delete-task';
 import deleteTaskGroup from '@/features/tasks/actions/delete-task-group';
 import findGroupTasks from '@/features/tasks/actions/find-group-tasks';
 import findTaskGroups from '@/features/tasks/actions/find-task-groups';
 import importGroup from '@/features/tasks/actions/import-group';
 import moveTask from '@/features/tasks/actions/move-task';
+import previewGroupImport from '@/features/tasks/actions/preview-group-import';
 import setTaskDone from '@/features/tasks/actions/set-task-done';
 import updateTask from '@/features/tasks/actions/update-task';
 import updateTaskGroup from '@/features/tasks/actions/update-task-group';
 import localStorageTaskViewSource, {
   type TaskView,
 } from '@/features/tasks/data_sources/local_storage/task-view-source';
-import { readGroupImport } from '@/features/tasks/entities/group-import-preview';
+import {
+  readGroupImport,
+  type GroupImportReading,
+} from '@/features/tasks/entities/group-import-preview';
 import { ALWAYS_DUE_TIMETABLE } from '@/features/tasks/entities/group-schedule';
 import { firstDueGroupId } from '@/features/tasks/entities/group-sections';
 import type {
@@ -80,6 +86,31 @@ const readGroupForm = (submittedForm: HTMLFormElement): GroupFormEntry => {
     uncheckRule: readFormRepeatRule(groupFormData, 'uncheckRule'),
     uncheckTime: readFormText(groupFormData, 'uncheckTime'),
   };
+};
+
+const importProblemOf = (fileName: string, importError: unknown): GroupImportReading | null =>
+  importError instanceof ApiError && (importError.status === 422 || importError.status === 413)
+    ? {
+        kind: 'problem',
+        problem: {
+          fileName,
+          message: importError.description,
+          path: importError.errorPath ?? '',
+        },
+      }
+    : null;
+
+const checkImportCards = async (
+  importReading: Extract<GroupImportReading, { kind: 'ready' }>,
+): Promise<GroupImportReading> => {
+  try {
+    return { ...importReading, plainTasks: await previewGroupImport(importReading.importFile) };
+  } catch (checkError) {
+    const importProblem = importProblemOf(importReading.preview.fileName, checkError);
+    if (importProblem !== null) return importProblem;
+    reportAppError(checkError);
+    return { ...importReading, plainTasks: [] };
+  }
 };
 
 const countSiblings = (
@@ -146,6 +177,7 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
   const lastWriteIdRef = useRef(0);
   const lastTargetsLoadIdRef = useRef(0);
   const lastGroupLoadIdRef = useRef(0);
+  const lastImportCheckIdRef = useRef(0);
   const openGroupIdRef = useRef<string | null>(null);
   const detailsTaskIdRef = useRef<string | null>(null);
   const runAfterPress = useAfterPress();
@@ -354,6 +386,7 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
       );
       try {
         const answeredGroupTasks = await sendWrite();
+        announceBoardChanged();
         refreshSidebarCounts(answeredGroupTasks);
         if (openGroupIdRef.current !== answeredGroupTasks.group.id) return;
         lastGroupLoadIdRef.current += 1;
@@ -543,7 +576,12 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
       void runTaskWrite(
         { kind: 'delete', taskId },
         async () => {
-          const outlivesPage = await waitForUndo(taskId, deletedRecord.name, subtaskCount);
+          const outlivesPage = await waitForUndo(
+            taskId,
+            deletedRecord.name,
+            subtaskCount,
+            deletedRecord.card !== null,
+          );
           return deleteTask({ taskId, outlivesPage });
         },
         (deleteError) => {
@@ -815,6 +853,8 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
   const handleChooseImportFile = useCallback(
     async (chosenFile: File | null) => {
       if (chosenFile === null) return;
+      lastImportCheckIdRef.current += 1;
+      const importCheckId = lastImportCheckIdRef.current;
       if (chosenFile.size > MAX_IMPORT_FILE_BYTES) {
         setGroupImportReading({
           kind: 'problem',
@@ -826,7 +866,12 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
         });
         return;
       }
-      setGroupImportReading(readGroupImport(chosenFile.name, await chosenFile.text()));
+      const importReading = readGroupImport(chosenFile.name, await chosenFile.text());
+      if (importCheckId !== lastImportCheckIdRef.current) return;
+      setGroupImportReading(importReading);
+      if (importReading.kind !== 'ready' || importReading.plainTasks !== null) return;
+      const checkedReading = await checkImportCards(importReading);
+      if (importCheckId === lastImportCheckIdRef.current) setGroupImportReading(checkedReading);
     },
     [setGroupImportReading],
   );
@@ -844,6 +889,7 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
           hidden: false,
           shows: null,
           unchecks: null,
+          card: null,
           timetable: ALWAYS_DUE_TIMETABLE,
           openTaskCount: importedGroupTasks.openCount,
           taskCount: importedGroupTasks.tasks.length,
@@ -855,21 +901,9 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
         setGroupImportReading(null);
         hidePopover(IMPORT_GROUP_DIALOG_ID);
       } catch (importError) {
-        if (
-          importError instanceof ApiError &&
-          (importError.status === 422 || importError.status === 413)
-        ) {
-          setGroupImportReading({
-            kind: 'problem',
-            problem: {
-              fileName: importedFileName,
-              message: importError.description,
-              path: importError.errorPath ?? '',
-            },
-          });
-        } else {
-          reportAppError(importError);
-        }
+        const importProblem = importProblemOf(importedFileName, importError);
+        if (importProblem === null) reportAppError(importError);
+        else setGroupImportReading(importProblem);
       } finally {
         setSubmittingDialogId(null);
       }
@@ -912,7 +946,26 @@ const useTasksEvents = (states: ReturnType<typeof useTasksStates>) => {
     }
   }, [handleApplyFinishedGroupTasks, selectedTaskGroupId, setNow, setTaskGroups]);
 
+  const handleItemPlaced = useCallback(() => {
+    announceBoardChanged();
+    void handleRefreshTimetables();
+  }, [handleRefreshTimetables]);
+
+  const handleTakeOffBoard = useCallback(
+    async (cardId: string) => {
+      try {
+        await takeCardOffBoard(cardId);
+        handleItemPlaced();
+      } catch (takeOffError) {
+        reportAppError(takeOffError);
+      }
+    },
+    [handleItemPlaced],
+  );
+
   return {
+    handleItemPlaced,
+    handleTakeOffBoard,
     handleRetryGroup,
     handleHideGroup,
     handleShowGroup,
