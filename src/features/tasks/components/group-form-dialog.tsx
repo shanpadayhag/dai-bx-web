@@ -74,7 +74,7 @@ const GroupFormDialog = ({
             id={nameInputId}
             name="groupName"
             defaultValue={initialName}
-            maxLength={200}
+            maxLength={500}
             placeholder="Like a project or a day"
           />
         </Field>

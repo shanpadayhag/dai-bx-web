@@ -21,6 +21,7 @@ type TaskResult = {
   groupName: string;
   isGroupHidden: boolean;
   parentNames: string[];
+  listName: string | null;
   isDone: boolean;
   isRunning: boolean;
 };
@@ -31,6 +32,7 @@ type GroupResult = {
   id: string;
   title: string;
   openTaskCount: number;
+  listName: string | null;
   isHidden: boolean;
 };
 
@@ -42,6 +44,7 @@ type CardResult = {
   boardId: string;
   boardName: string;
   listName: string;
+  groupName: string | null;
   isArchived: boolean;
   isRunning: boolean;
   snippet: string | null;
@@ -83,6 +86,7 @@ const taskResultFromRecord = (taskRecord: TaskMatchRecord): TaskResult => ({
   groupName: taskRecord.groupName,
   isGroupHidden: taskRecord.groupHidden,
   parentNames: taskRecord.parentNames,
+  listName: taskRecord.listName,
   isDone: taskRecord.done,
   isRunning: taskRecord.running,
 });
@@ -93,6 +97,7 @@ const groupResultFromRecord = (groupRecord: GroupMatchRecord): GroupResult => ({
   id: groupRecord.id,
   title: groupRecord.name,
   openTaskCount: groupRecord.openTaskCount,
+  listName: groupRecord.listName,
   isHidden: groupRecord.hidden,
 });
 
@@ -104,6 +109,7 @@ const cardResultFromRecord = (cardRecord: CardMatchRecord): CardResult => ({
   boardId: cardRecord.boardId,
   boardName: cardRecord.boardName,
   listName: cardRecord.listName,
+  groupName: cardRecord.groupName,
   isArchived: cardRecord.archived,
   isRunning: cardRecord.running,
   snippet: cardRecord.snippet,

@@ -1,4 +1,12 @@
-import { ArrowDown, ArrowUp, MoveRight, PanelRightOpen, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  KanbanSquare,
+  MoveRight,
+  PanelRightOpen,
+  Trash2,
+  Unlink,
+} from 'lucide-react';
 import MenuItem from '@/core/components/molecules/menu-item';
 import PopoverMenu, { MenuSeparator } from '@/core/components/molecules/popover-menu';
 
@@ -10,6 +18,8 @@ type TaskActionsMenuProps = {
   onMoveUp: () => void;
   onMoveDown: () => void;
   onMoveTo: () => void;
+  onPutOnBoard: (() => void) | null;
+  onTakeOffBoard: (() => void) | null;
   onDelete: () => void;
 };
 
@@ -21,6 +31,8 @@ const TaskActionsMenu = ({
   onMoveUp,
   onMoveDown,
   onMoveTo,
+  onPutOnBoard,
+  onTakeOffBoard,
   onDelete,
 }: TaskActionsMenuProps) => (
   <PopoverMenu id={menuId} label="Task actions">
@@ -33,6 +45,12 @@ const TaskActionsMenu = ({
       onChoose={onMoveDown}
     />
     <MenuItem icon={<MoveRight />} label="Move to…" onChoose={onMoveTo} />
+    {onPutOnBoard === null ? null : (
+      <MenuItem icon={<KanbanSquare />} label="Put on the board…" onChoose={onPutOnBoard} />
+    )}
+    {onTakeOffBoard === null ? null : (
+      <MenuItem icon={<Unlink />} label="Take off the board" onChoose={onTakeOffBoard} />
+    )}
     <MenuSeparator />
     <MenuItem icon={<Trash2 />} label="Delete" tone="danger" onChoose={onDelete} />
   </PopoverMenu>

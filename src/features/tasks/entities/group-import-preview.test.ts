@@ -52,3 +52,13 @@ test('previews loosely and leaves the strict checks to the server', () => {
     preview: { groupName: '', taskCount: 0, deepestLevel: 0, topLevelTaskNames: [] },
   });
 });
+
+test('a file that names a card at any level waits for the card check', () => {
+  const readingOf = (tasks: unknown[]) =>
+    readGroupImport('plan.json', JSON.stringify({ name: 'Plan', tasks }));
+
+  expect(readingOf([{ name: 'Pay rent', card: null }])).toMatchObject({ plainTasks: [] });
+  expect(readingOf([{ name: 'Home', tasks: [{ name: 'Pay rent', card: 'c1' }] }])).toMatchObject({
+    plainTasks: null,
+  });
+});

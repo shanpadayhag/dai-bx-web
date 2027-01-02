@@ -10,6 +10,8 @@ import { useState, type ReactNode } from 'react';
 import Button from '@/core/components/atoms/button';
 import IconButton from '@/core/components/atoms/icon-button';
 import joinClassNames from '@/core/class-names';
+import { partsInZone } from '@/core/zoned-time';
+import describeGroupCard from '@/features/tasks/entities/describe-group-card';
 import { describeGroupAvailability } from '@/features/tasks/entities/group-schedule';
 import { groupSections } from '@/features/tasks/entities/group-sections';
 import type TaskGroup from '@/features/tasks/entities/task-group';
@@ -84,7 +86,15 @@ const TaskGroupList = ({
   const { dueGroups, notDueGroups, hiddenGroups } = groupSections(taskGroups);
   const collapseLabel = isCollapsed ? 'Keep the group list open' : 'Collapse the group list';
 
-  const renderGroup = (taskGroup: TaskGroup, note: string | null, rowAction: ReactNode) => {
+  const todayDate = partsInZone(now, timeZone).calendarDate;
+
+  const renderGroup = (
+    taskGroup: TaskGroup,
+    availabilityNote: string | null,
+    rowAction: ReactNode,
+  ) => {
+    const cardNote = taskGroup.card === null ? null : describeGroupCard(taskGroup.card, todayDate);
+    const notes = [availabilityNote, cardNote].filter((note) => note !== null);
     const isSelected = taskGroup.id === selectedTaskGroupId;
     return (
       <li
@@ -107,9 +117,9 @@ const TaskGroupList = ({
         >
           <span className="grid min-w-0 flex-1">
             <span className="truncate">{taskGroup.name}</span>
-            {note === null ? null : (
+            {notes.length === 0 ? null : (
               <span className="truncate text-xs font-normal text-muted-foreground tabular-nums">
-                {note}
+                {notes.join(' · ')}
               </span>
             )}
           </span>

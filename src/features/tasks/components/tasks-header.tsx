@@ -1,5 +1,7 @@
-import { EyeOff, MoreHorizontal } from 'lucide-react';
+import { CalendarDays, EyeOff, KanbanSquare, MoreHorizontal } from 'lucide-react';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
+import joinClassNames from '@/core/class-names';
 import Badge from '@/core/components/atoms/badge';
 import Button from '@/core/components/atoms/button';
 import IconButton from '@/core/components/atoms/icon-button';
@@ -7,10 +9,15 @@ import Skeleton from '@/core/components/atoms/skeleton';
 import SegmentedControl from '@/core/components/molecules/segmented-control';
 import SkeletonText from '@/core/components/molecules/skeleton-text';
 import type { TaskView } from '@/features/tasks/data_sources/local_storage/task-view-source';
+import { isCardDueOverdue } from '@/features/board/entities/card-due';
+import { ARCHIVED_PLACE_NAME } from '@/features/tasks/entities/describe-group-card';
 import { formatEstimate } from '@/features/tasks/entities/estimate';
 import type { GroupTasks } from '@/features/tasks/entities/group-tasks';
 import { remainingMinutes } from '@/features/tasks/entities/remaining-time';
+import { taskCardPath } from '@/features/tasks/entities/task-card';
 import type TaskGroup from '@/features/tasks/entities/task-group';
+import type { GroupCard } from '@/features/tasks/entities/task-group';
+import { formatDue } from '@/features/tasks/entities/task-planning';
 
 const TASK_VIEW_LABELS = { open: 'Open', all: 'All' } as const;
 
@@ -25,6 +32,8 @@ type TasksHeaderProps = TaskViewControlProps & {
   groupTasks: GroupTasks | null;
   isLoading: boolean;
   availabilityNote: string | null;
+  now: Date;
+  todayDate: string;
   actionsMenuId: string;
   onOpenGroupActions: (taskGroupId: TaskGroup['id']) => void;
   onShowGroup: (taskGroupId: TaskGroup['id']) => void;
@@ -63,12 +72,48 @@ export const TasksHeaderSkeleton = () => (
   </div>
 );
 
+const GroupCardLine = ({
+  groupCard,
+  now,
+  todayDate,
+}: Pick<TasksHeaderProps, 'now' | 'todayDate'> & { groupCard: GroupCard }) => {
+  const { boardName, listName, due } = groupCard;
+  const placeText = `${boardName} · ${listName ?? ARCHIVED_PLACE_NAME}`;
+  const isOverdue = due !== null && isCardDueOverdue({ dueDate: due.date, dueTime: due.time }, now);
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 text-sm text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0">
+      <Link
+        href={taskCardPath(groupCard)}
+        aria-label={`On the board: ${placeText}`}
+        className="inline-flex min-w-0 items-center gap-1.5 rounded-md underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-4 focus-visible:ring-primary/25 focus-visible:outline-none pointer-coarse:min-h-11"
+      >
+        <KanbanSquare aria-hidden="true" />
+        <span className="truncate">{placeText}</span>
+      </Link>
+      {due === null ? null : (
+        <span
+          className={joinClassNames(
+            'inline-flex items-center gap-1.5 tabular-nums',
+            isOverdue && 'font-medium text-danger',
+          )}
+        >
+          <CalendarDays aria-hidden="true" />
+          {isOverdue ? 'Overdue · ' : 'Due '}
+          {formatDue(due, todayDate)}
+        </span>
+      )}
+    </div>
+  );
+};
+
 const TasksHeader = ({
   title,
   taskGroup,
   groupTasks,
   isLoading,
   availabilityNote,
+  now,
+  todayDate,
   actionsMenuId,
   taskView,
   onChooseTaskView,
@@ -91,6 +136,9 @@ const TasksHeader = ({
         </IconButton>
       )}
     </div>
+    {taskGroup === null || taskGroup.card === null ? null : (
+      <GroupCardLine groupCard={taskGroup.card} now={now} todayDate={todayDate} />
+    )}
     {taskGroup === null ? null : (
       <div className="flex min-h-9 items-center justify-between gap-3 pointer-coarse:min-h-12">
         {groupTasks !== null ? (

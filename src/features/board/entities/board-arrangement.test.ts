@@ -2,11 +2,13 @@ import { describe, expect, test } from 'vitest';
 import { arrangeBoard, arrangeCardDetail } from '@/features/board/entities/board-arrangement';
 import type BoardRecord from '@/features/board/entities/board-record';
 import type { BoardCardRecord } from '@/features/board/entities/board-record';
+import { CARD_ON_ITS_OWN } from '@/features/board/entities/card-item';
 import type CardDetailRecord from '@/features/board/entities/card-detail-record';
 import BoardPropertyKind from '@/features/board/enums/board-property-kind';
 import { NO_LIST_AUTOMATIONS } from '@/features/board/entities/list-automations';
 
 const cardRecord = (id: string, listId: string, position: number): BoardCardRecord => ({
+  ...CARD_ON_ITS_OWN,
   id,
   listId,
   position,
@@ -30,6 +32,7 @@ const boardRecord: BoardRecord = {
     cardRecord('doing-card', 'doing', 0),
     cardRecord('first', 'backlog', 0),
   ],
+  recheckAt: null,
   properties: [
     {
       id: 'size',
@@ -98,6 +101,7 @@ describe('arrangeCardDetail', () => {
   test('names the list the card sits in', () => {
     expect(arrangeCardDetail(cardDetailRecord, boardRecord)).toEqual({
       card: {
+        ...CARD_ON_ITS_OWN,
         id: 'doing-card',
         title: 'doing-card',
         dueDate: null,

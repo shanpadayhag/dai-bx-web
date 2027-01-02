@@ -29,6 +29,7 @@ type BoardColumnProps = {
   onCancelComposing: () => void;
   onAddCard: (listId: string, cardTitle: string) => boolean;
   onOpenCard: (cardId: string) => void;
+  onToggleCardDone: (cardId: string, isDone: boolean) => void;
   onDropCard: (draggedCardId: string, listId: string, position: number) => void;
   onDropList: (draggedListId: string, targetListId: string) => void;
   onRenameList: (listId: string) => void;
@@ -53,6 +54,7 @@ const BoardColumn = ({
   onCancelComposing,
   onAddCard,
   onOpenCard,
+  onToggleCardDone,
   onDropCard,
   onDropList,
   onRenameList,
@@ -157,6 +159,7 @@ const BoardColumn = ({
                 now={now}
                 calendarTimeZone={calendarTimeZone}
                 onOpenCard={onOpenCard}
+                onToggleDone={onToggleCardDone}
                 onDropCard={(draggedCardId) => onDropCard(draggedCardId, boardList.id, cardIndex)}
               />
             </li>

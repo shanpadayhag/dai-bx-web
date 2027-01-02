@@ -10,6 +10,7 @@ import {
   openTasksPage,
   startTasksBackend,
   taskNameButton,
+  taskRecord,
   taskRow,
 } from '@/test-support/tasks-page';
 import type TaskRecord from '@/features/tasks/entities/task-record';
@@ -27,6 +28,12 @@ const changeTask = (taskId: string, taskChanges: Partial<TaskRecord>) => {
   ).map((task) => (task.id === taskId ? { ...task, ...taskChanges } : task));
 };
 
+const itemAction = (actionLabel: string) =>
+  within(screen.getByLabelText('Item actions')).getByRole('menuitem', {
+    name: actionLabel,
+    hidden: true,
+  });
+
 const captureUpdates = () => {
   const sentBodies: Record<string, unknown>[] = [];
   backendServer.use(
@@ -43,7 +50,7 @@ const captureUpdates = () => {
 };
 
 const retypeName = async (user: ReturnType<typeof userEvent.setup>, nextName: string) => {
-  const nameField = screen.getByRole('textbox', { name: 'Task name' });
+  const nameField = screen.getByRole('textbox', { name: 'Name' });
   await user.clear(nameField);
   await user.type(nameField, nextName);
 };
@@ -57,9 +64,9 @@ test('each field saves by itself and sends only itself', async () => {
   await waitFor(() => expect(sentBodies).toHaveLength(1));
   await user.click(within(detailsPanel).getByRole('radio', { name: 'High' }));
   await waitFor(() => expect(sentBodies).toHaveLength(2));
-  await pickDate(user, within(detailsPanel).getByLabelText('Due date'), '2030-01-08');
+  await pickDate(user, within(detailsPanel).getByLabelText(/^Due date, /), '2030-01-08');
   await waitFor(() => expect(sentBodies).toHaveLength(3));
-  await pickTime(user, within(detailsPanel).getByLabelText('Due time'), '17:00');
+  await pickTime(user, within(detailsPanel).getByLabelText(/^Due time, /), '17:00');
   await waitFor(() => expect(sentBodies).toHaveLength(4));
 
   expect(sentBodies).toEqual([
@@ -91,7 +98,7 @@ test('an empty name goes back to the old one and sends nothing', async () => {
   const user = await openTasksPage();
   await openDetails(user, REVIEW_NAME);
 
-  const nameField = screen.getByRole('textbox', { name: 'Task name' });
+  const nameField = screen.getByRole('textbox', { name: 'Name' });
   await user.clear(nameField);
   await user.keyboard('{Enter}');
 
@@ -165,7 +172,7 @@ test('a due time waits for a date, and clearing the date clears both', async () 
   await user.click(within(detailsPanel).getByRole('button', { name: /^Clear due date/i }));
 
   await waitFor(() => expect(sentBodies).toEqual([{ due: null }]));
-  expect(within(detailsPanel).getByLabelText('Due time')).toBeDisabled();
+  expect(within(detailsPanel).getByLabelText(/^Due time, /)).toBeDisabled();
 });
 
 test('a subtask shows no priority, due date, window or Start', async () => {
@@ -174,9 +181,9 @@ test('a subtask shows no priority, due date, window or Start', async () => {
 
   expect(within(detailsPanel).getByLabelText('Estimate')).toHaveValue('20m');
   expect(within(detailsPanel).queryByRole('radiogroup', { name: 'Priority' })).toBeNull();
-  expect(within(detailsPanel).queryByText('Due date')).toBeNull();
+  expect(within(detailsPanel).queryByText('Due')).toBeNull();
   expect(within(detailsPanel).queryByText('Plan between')).toBeNull();
-  expect(within(detailsPanel).queryByRole('button', { name: 'Start' })).toBeNull();
+  expect(within(detailsPanel).queryByRole('button', { name: /^Start/ })).toBeNull();
 });
 
 test('pressing another task swaps the panel to it', async () => {
@@ -209,12 +216,29 @@ test('ticking a task in the list keeps the panel open, and pressing outside clos
   expect(screen.queryByRole('dialog', { name: /^Details of/ })).toBeNull();
 });
 
-test('the panel links the card, adds subtasks and moves the task', async () => {
+test('the panel links the card, adds steps and moves the task', async () => {
   changeTask('task-review', {
-    card: { id: 'card-plan', title: 'Plan the week', boardId: 'board-personal' },
+    card: {
+      id: 'card-plan',
+      title: 'Plan the week',
+      boardId: 'board-personal',
+      boardName: 'Personal',
+      listId: 'list-monday',
+      listName: 'Monday',
+      isArchived: false,
+    },
   });
   let movedTo: unknown = null;
   backendServer.use(
+    http.get('/backend/cards/card-plan', serverProblem),
+    http.get('/backend/boards/board-personal', serverProblem),
+    http.get('/backend/categories', () => Response.json([])),
+    http.post('/backend/task-groups/group-today/tasks', () => {
+      backendState.tasksByGroupId['group-today']?.push(
+        taskRecord('task-aloud', 'Read it aloud', 'task-review', 0),
+      );
+      return answerWith(backendState.tasksByGroupId['group-today'] ?? []);
+    }),
     http.post('/backend/tasks/task-review/move', async ({ request }) => {
       movedTo = await request.json();
       changeTask('task-review', { position: 0 });
@@ -228,23 +252,28 @@ test('the panel links the card, adds subtasks and moves the task', async () => {
   const user = await openTasksPage();
   const detailsPanel = await openDetails(user, REVIEW_NAME);
 
-  expect(within(detailsPanel).getByRole('link', { name: 'Card: Plan the week' })).toHaveAttribute(
+  expect(within(detailsPanel).getByRole('link', { name: 'Personal · Monday' })).toHaveAttribute(
     'href',
     '/board?board=board-personal&card=card-plan',
   );
-  expect(within(detailsPanel).getByRole('button', { name: 'Move down' })).toBeDisabled();
-  await user.click(within(detailsPanel).getByRole('button', { name: 'Move up' }));
+  expect(itemAction('Move down')).toBeDisabled();
+  await user.click(itemAction('Move up'));
   await waitFor(() =>
     expect(movedTo).toEqual({ groupId: 'group-today', parentId: null, position: 0 }),
   );
-  await user.click(within(detailsPanel).getByRole('button', { name: 'Move to…' }));
+  await user.click(itemAction('Move to…'));
   expect(
     screen.getByRole('dialog', { name: `Move ${REVIEW_NAME}`, hidden: true }).style.display,
   ).toBe('block');
-  await user.click(within(detailsPanel).getByRole('button', { name: 'Add a subtask' }));
+  await user.type(
+    within(detailsPanel).getByRole('textbox', { name: 'New step' }),
+    'Read it aloud{Enter}',
+  );
 
-  expect(screen.getByRole('textbox', { name: 'New subtask' })).toHaveFocus();
-  expect(screen.queryByRole('dialog', { name: /^Details of/ })).toBeNull();
+  expect(
+    await within(detailsPanel).findByRole('checkbox', { name: 'Mark Read it aloud as done' }),
+  ).toBeInTheDocument();
+  expect(within(taskRow('Read it aloud')).getByText('Read it aloud')).toBeInTheDocument();
 });
 
 describe('renaming a task with tracked time asks about its calendar events', () => {

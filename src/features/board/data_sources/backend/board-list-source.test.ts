@@ -13,6 +13,7 @@ const boardRecord: BoardRecord = {
   lists: [{ id: 'l1', name: 'Backlog', position: 0, archiveAfter: null, ...NO_LIST_AUTOMATIONS }],
   cards: [],
   properties: [],
+  recheckAt: null,
 };
 
 test('sends each list write to its route with its body', async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardCardRecord } from '@/features/board/entities/board-record';
+import { CARD_ON_ITS_OWN } from '@/features/board/entities/card-item';
 import type CardPropertyValue from '@/features/board/entities/card-property-value';
 import {
   countCardsUsingOption,
@@ -7,6 +8,7 @@ import {
 } from '@/features/board/entities/property-use';
 
 const cardWithValues = (cardId: string, values: CardPropertyValue[]): BoardCardRecord => ({
+  ...CARD_ON_ITS_OWN,
   id: cardId,
   listId: 'list-backlog',
   position: 0,

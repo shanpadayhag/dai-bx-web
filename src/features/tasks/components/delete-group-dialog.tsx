@@ -32,7 +32,8 @@ const DeleteGroupDialog = ({
           Delete the “{taskGroup?.name ?? 'this'}” group?
         </h2>
         <p className="text-sm text-muted-foreground">
-          {describeTaskCount(taskGroup?.taskCount ?? 0)} This can’t be undone.
+          {describeTaskCount(taskGroup?.taskCount ?? 0)}
+          {taskGroup?.card == null ? '' : ' Its card on the board goes too.'} This can’t be undone.
         </p>
       </div>
       <div className="flex justify-end gap-2">

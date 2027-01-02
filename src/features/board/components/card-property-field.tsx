@@ -22,7 +22,7 @@ const CardPropertyField = ({ property, value, onEnterValue }: CardPropertyFieldP
   const valueText = readValueText(value);
 
   return (
-    <div className="grid gap-1.5 sm:grid-cols-[minmax(0,7rem)_minmax(0,1fr)] sm:items-center sm:gap-3">
+    <div className="grid gap-1.5 @md:grid-cols-[minmax(0,7rem)_minmax(0,1fr)] @md:items-center @md:gap-3">
       <label htmlFor={fieldId} className="truncate text-[13px] text-muted-foreground">
         {property.name}
       </label>
@@ -32,7 +32,7 @@ const CardPropertyField = ({ property, value, onEnterValue }: CardPropertyFieldP
             id={fieldId}
             value={valueText}
             onChange={(changeEvent) => onEnterValue(property.id, changeEvent.currentTarget.value)}
-            className="h-9 w-full appearance-none rounded-[10px] border border-border-strong bg-background pr-8 pl-3 text-sm text-foreground shadow-soft transition-[border-color,box-shadow] duration-150 focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/15 focus-visible:outline-none"
+            className="h-9 w-full appearance-none rounded-[10px] border border-border-strong bg-background pr-8 pl-3 text-sm text-foreground shadow-soft transition-[border-color,box-shadow] duration-150 focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/15 focus-visible:outline-none pointer-coarse:h-11"
           >
             <option value="">Not set</option>
             {property.options.map((option) => (
@@ -69,7 +69,7 @@ const CardPropertyField = ({ property, value, onEnterValue }: CardPropertyFieldP
               blurEvent.currentTarget.value = valueText;
             }
           }}
-          className="h-9 tabular-nums"
+          className="h-9 tabular-nums pointer-coarse:h-11"
         />
       )}
     </div>

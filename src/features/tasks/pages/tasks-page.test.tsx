@@ -48,16 +48,24 @@ test('opens the newest group and nests its tasks', async () => {
   expect(within(taskRow('Create the Supabase project')).getByText('20m')).toBeInTheDocument();
 });
 
-test('a task linked to a card shows the card and links to it on the board', async () => {
+test('a task on the board shows its column and links to it', async () => {
   backendState.tasksByGroupId['group-today'] = [
     taskRecord('task-plan', 'Plan the backend', null, 0, {
-      card: { id: 'card-plan', title: 'Plan the week', boardId: 'board-personal' },
+      card: {
+        id: 'card-plan',
+        title: 'Plan the week',
+        boardId: 'board-personal',
+        boardName: 'Personal',
+        listId: 'list-monday',
+        listName: 'Monday',
+        isArchived: false,
+      },
     }),
   ];
   await openTasksPage();
 
   const cardLink = within(taskRow('Plan the backend')).getByRole('link', {
-    name: 'Card: Plan the week',
+    name: 'On the board: Monday',
   });
   expect(cardLink).toHaveAttribute('href', '/board?board=board-personal&card=card-plan');
 });
